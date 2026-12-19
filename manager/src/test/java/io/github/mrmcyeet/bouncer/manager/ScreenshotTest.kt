@@ -105,7 +105,7 @@ class ScreenshotTest {
         rule.onRoot().captureRoboImage("$out/$name.png")
     }
 
-    @Test fun signIn() = shot("1-sign-in") { SignInScreen() }
+    @Test fun signIn() = shot("1-sign-in") { SignInScreen(autoPrompt = false) }
     @Test fun phones() = shot("2-phones") {
         DevicesContent(me, listOf(device, device.copy(id = "phone2", name = "Family tablet", model = "SM-X210", status = device.status.copy(lastSeen = ago(40)))), {}, {}, {}, {})
     }
