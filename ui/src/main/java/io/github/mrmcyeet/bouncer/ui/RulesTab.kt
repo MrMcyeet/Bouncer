@@ -80,8 +80,8 @@ fun RulesTab(ui: DeviceUi, modifier: Modifier) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                 ) {
                     ListItem(
-                        headlineContent = { Text("Samsung Knox isn't active yet") },
-                        supportingContent = { Text("Add the Knox license key under More to use the Samsung controls.") },
+                        headlineContent = { Text("Samsung Knox controls are optional") },
+                        supportingContent = { Text("They need a Knox license key (More → Samsung Knox). Everything outside the Samsung Knox section works without one.") },
                         leadingContent = { Icon(Icons.Rounded.Lock, null) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )

@@ -38,6 +38,10 @@ The phone appears in Bouncer Manager within a minute, already linked to your acc
 
 ## 4. Samsung Knox (optional, Samsung only)
 
+> Samsung only gives Knox license keys to registered businesses. Bouncer works without one: the notification
+> shade can still be locked (Settings → System & security → Notification shade), and the Bouncer home screen
+> blocks quick settings and split screen. Skip this section if you don't have a business.
+
 1. Sign in to the Knox Developer Portal with a Samsung account.
 2. **License keys → Get a license key**, choose **Knox Platform for Enterprise**.
 3. In Bouncer Manager → the phone → **More → Samsung Knox → License key**, paste it.

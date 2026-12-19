@@ -69,7 +69,8 @@ class Enforcer(private val ctx: Context) {
             Controls.HOME_MODE -> null // applied in applyApps, which knows the allowed apps
             else -> "Unknown control"
         }
-        ControlKind.KNOX -> if (!knoxActive) { if (on) "Waiting for Knox license" else null } else KnoxBridge.apply(ctx, c, on)
+        // Without a license Knox refuses every call; the apps show these switches as unavailable.
+        ControlKind.KNOX -> if (!knoxActive) null else KnoxBridge.apply(ctx, c, on)
     }
 
     /** Pauses every app she may not use; un-pauses the rest. */
