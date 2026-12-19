@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// Bouncer security rules. Paste into Firebase console -> Firestore Database -> Rules -> Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function deviceDoc(id) { return get(/databases/$(database)/documents/devices/$(id)).data; }
+    function isManagerOf(id) { return signedIn() && uid() in deviceDoc(id).managerUids; }
+    function isPhone(id) { return signedIn() && deviceDoc(id).deviceUid == uid(); }
+    function member(id) { return isManagerOf(id) || isPhone(id); }
+
+    function validPairing(code, deviceId) {
+      let p = get(/databases/$(database)/documents/pairing/$(code)).data;
+      return p.deviceId == deviceId && p.expiresAt > request.time;
+    }
+
+    match /devices/{deviceId} {
+      // Managers find their phones with: where managerUids array-contains uid.
+      allow read: if signedIn() && (uid() in resource.data.managerUids || resource.data.deviceUid == uid());
+
+      // A phone registers itself (doc id = its own uid). It may start linked to the parent
+      // whose setup QR code it scanned, proven by a valid enrollment pairing code.
+      allow create: if signedIn() && deviceId == uid()
+        && request.resource.data.deviceUid == uid()
+        && (request.resource.data.managerUids.size() == 0
+            || (request.resource.data.managerUids.size() == 1
+                && validPairing(request.resource.data.enrollCode, "")
+                && get(/databases/$(database)/documents/pairing/$(request.resource.data.enrollCode)).data.createdBy == request.resource.data.managerUids[0]));
+
+      allow update: if signedIn() && request.resource.data.deviceUid == resource.data.deviceUid && (
+        // The phone itself, and existing managers, can change anything else.
+        resource.data.deviceUid == uid()
+        || uid() in resource.data.managerUids
+        // A new manager may add only themselves, with a valid invite code for this phone.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['managerUids', 'managerEmails', 'joinCode'])
+            && request.resource.data.managerUids.hasAll(resource.data.managerUids)
+            && request.resource.data.managerUids.size() == resource.data.managerUids.size() + 1
+            && uid() in request.resource.data.managerUids
+            && validPairing(request.resource.data.joinCode, deviceId))
+      );
+
+      allow delete: if false;
+
+      match /{sub}/{docId} {
+        allow read, write: if member(deviceId);
+      }
+    }
+
+    match /pairing/{code} {
+      // Codes are long and random; you need the exact code to read one. No listing.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.createdBy == uid()
+        && (request.resource.data.deviceId == "" || member(request.resource.data.deviceId));
+      allow delete: if signedIn() && resource.data.createdBy == uid();
+      allow update: if false;
+    }
+  }
+}

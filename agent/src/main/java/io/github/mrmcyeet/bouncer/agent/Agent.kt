@@ -1,0 +1,332 @@
+package io.github.mrmcyeet.bouncer.agent
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.BatteryManager
+import android.os.Build
+import android.util.Log
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.toObject
+import io.github.mrmcyeet.bouncer.agent.knox.KnoxBridge
+import io.github.mrmcyeet.bouncer.core.AppInfo
+import io.github.mrmcyeet.bouncer.core.AppRequest
+import io.github.mrmcyeet.bouncer.core.AppState
+import io.github.mrmcyeet.bouncer.core.BouncerFirebase
+import io.github.mrmcyeet.bouncer.core.Command
+import io.github.mrmcyeet.bouncer.core.CommandType
+import io.github.mrmcyeet.bouncer.core.Controls
+import io.github.mrmcyeet.bouncer.core.DeviceDoc
+import io.github.mrmcyeet.bouncer.core.DeviceRepository
+import io.github.mrmcyeet.bouncer.core.Pairing
+import io.github.mrmcyeet.bouncer.core.Paths
+import io.github.mrmcyeet.bouncer.core.Policy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
+
+/**
+ * The brain of the phone side: signs in, registers the phone, listens for policy changes and
+ * commands from the parents, and keeps Android's settings matching the policy.
+ */
+@SuppressLint("StaticFieldLeak")
+object Agent {
+    private const val TAG = "Agent"
+    private lateinit var ctx: Context
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val prefs: SharedPreferences by lazy { ctx.getSharedPreferences("agent", Context.MODE_PRIVATE) }
+    private val enforcer by lazy { Enforcer(ctx) }
+    private val scanner by lazy { AppScanner(ctx) }
+    private val applyMutex = Mutex()
+    private val listeners = mutableListOf<ListenerRegistration>()
+    private val handledCommands = mutableSetOf<String>()
+    private var bootJob: Job? = null
+    private var packageJob: Job? = null
+
+    private val _deviceId = MutableStateFlow<String?>(null)
+    val deviceId: StateFlow<String?> = _deviceId
+    private val _policy = MutableStateFlow<Policy?>(null)
+    val policy: StateFlow<Policy?> = _policy
+    private val _device = MutableStateFlow<DeviceDoc?>(null)
+    val device: StateFlow<DeviceDoc?> = _device
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    fun init(context: Context) { ctx = context.applicationContext }
+
+    val isOwner get() = enforcer.isOwner
+
+    fun repo(): DeviceRepository? = _deviceId.value?.let { id -> DeviceRepository(id, { id }) }
+
+    /** Saves the code from the setup QR so the phone links itself to the parent who made it. */
+    fun saveEnrollCode(code: String?) {
+        if (!code.isNullOrBlank()) prefs.edit().putString("enrollCode", code).apply()
+    }
+
+    fun start() {
+        if (bootJob?.isActive == true || _deviceId.value != null) return
+        bootJob = scope.launch {
+            var attempt = 0
+            while (isActive) {
+                try {
+                    boot(); _error.value = null; return@launch
+                } catch (e: Throwable) {
+                    Log.w(TAG, "boot failed", e)
+                    _error.value = e.message
+                    attempt++
+                    delay((15_000L * attempt).coerceAtMost(5 * 60_000L))
+                }
+            }
+        }
+    }
+
+    private suspend fun boot() {
+        if (!BouncerFirebase.configured) error("This build of Bouncer has no Firebase settings.")
+        val auth = BouncerFirebase.auth
+        val uid = auth.currentUser?.uid ?: auth.signInAnonymously().await().user!!.uid
+        val repo = DeviceRepository(uid, { uid })
+        ensureDeviceDoc(uid, repo)
+        _deviceId.value = uid
+        listen(repo)
+        refreshInventory(repo)
+        scope.launch { heartbeatLoop(repo) }
+    }
+
+    private fun capabilities() = mapOf(
+        "controls" to enforcer.supported(),
+        "knoxAvailable" to KnoxBridge.available,
+        "knoxApiLevel" to KnoxBridge.apiLevel,
+        "canDisableStatusBar" to enforcer.canDisableStatusBar(),
+    )
+
+    private suspend fun ensureDeviceDoc(uid: String, repo: DeviceRepository) {
+        val existing = repo.deviceRef.get().await()
+        val common = mapOf(
+            "manufacturer" to Build.MANUFACTURER,
+            "model" to Build.MODEL,
+            "sdkInt" to Build.VERSION.SDK_INT,
+            "agentVersion" to BuildConfig.VERSION_NAME,
+            "capabilities" to capabilities(),
+        )
+        if (existing.exists()) {
+            repo.deviceRef.update(common + mapOf("status.isDeviceOwner" to enforcer.isOwner)).await()
+            return
+        }
+        // First start: link to the parent who made the setup QR code, if there was one.
+        val code = prefs.getString("enrollCode", null)
+        var managers = emptyList<String>()
+        var emails = emptyMap<String, String>()
+        if (code != null) {
+            val p = runCatching { BouncerFirebase.db.collection(Paths.PAIRING).document(code).get().await().toObject<Pairing>() }.getOrNull()
+            if (p != null && p.deviceId.isEmpty() && (p.expiresAt?.toDate()?.time ?: 0) > System.currentTimeMillis()) {
+                managers = listOf(p.createdBy)
+                emails = mapOf(p.createdBy to p.createdByEmail)
+            }
+        }
+        repo.deviceRef.set(common + mapOf(
+            "name" to Build.MODEL,
+            "deviceUid" to uid,
+            "managerUids" to managers,
+            "managerEmails" to emails,
+            "enrollCode" to (if (managers.isEmpty()) "" else code),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "status" to mapOf("isDeviceOwner" to enforcer.isOwner, "knoxLicense" to "inactive", "failures" to emptyMap<String, String>()),
+        )).await()
+        // Starting policy: sensible protections on, and every app already on the phone allowed.
+        val supported = enforcer.supported().toSet()
+        val essential = scanner.essential()
+        val apps = scanner.launchable().filter { it !in essential }.associateWith { AppState.ALLOWED }
+        repo.policyRef.set(mapOf(
+            "controls" to Controls.defaults().filterKeys { it in supported },
+            "apps" to apps,
+            "uninstallDenied" to true,
+            "updatedAt" to FieldValue.serverTimestamp(),
+            "updatedBy" to uid,
+        ), SetOptions.merge()).await()
+    }
+
+    private fun listen(repo: DeviceRepository) {
+        listeners.forEach { it.remove() }; listeners.clear()
+        listeners += repo.policyRef.addSnapshotListener { snap, e ->
+            if (e != null) { Log.w(TAG, "policy listen", e); return@addSnapshotListener }
+            _policy.value = snap?.toObject<Policy>() ?: Policy()
+            scope.launch { applyNow(repo) }
+        }
+        listeners += repo.deviceRef.addSnapshotListener { snap, _ ->
+            _device.value = snap?.toObject<DeviceDoc>()?.copy(id = snap.id)
+        }
+        listeners += repo.commandsRef.whereEqualTo("state", "new").addSnapshotListener { snap, e ->
+            if (e != null) { Log.w(TAG, "commands listen", e); return@addSnapshotListener }
+            snap?.documents?.forEach { d ->
+                val c = d.toObject<Command>() ?: return@forEach
+                if (handledCommands.add(d.id)) scope.launch { handleCommand(repo, d.id, c) }
+            }
+        }
+        listeners += repo.requestsRef.addSnapshotListener { snap, _ ->
+            val reqs = snap?.documents?.mapNotNull { it.toObject<AppRequest>() } ?: return@addSnapshotListener
+            scope.launch { uninstallDenied(reqs) }
+        }
+    }
+
+    /** Re-applies the whole policy. Safe to call often. */
+    suspend fun applyNow(repo: DeviceRepository) = applyMutex.withLock {
+        val p = _policy.value ?: return@withLock
+        val knoxState = handleKnoxLicense(p)
+        val failures = enforcer.apply(p, knoxState == "active")
+        requestNewApps(repo, p)
+        runCatching {
+            repo.deviceRef.update(mapOf(
+                "status.failures" to failures,
+                "status.appliedAt" to FieldValue.serverTimestamp(),
+                "status.lastSeen" to FieldValue.serverTimestamp(),
+                "status.isDeviceOwner" to enforcer.isOwner,
+                "status.knoxLicense" to knoxState,
+            ))
+        }
+    }
+
+    // ---- Knox license ----
+
+    private fun handleKnoxLicense(p: Policy): String {
+        if (!KnoxBridge.available) return "unavailable"
+        val key = p.knoxLicenseKey
+        if (key.isBlank()) return "inactive"
+        if (prefs.getString("knoxActiveKey", null) == key) return "active"
+        val lastTry = prefs.getLong("knoxTryAt", 0)
+        val tried = prefs.getString("knoxTryKey", null)
+        if (tried != key || System.currentTimeMillis() - lastTry > 10 * 60_000L) {
+            prefs.edit().putString("knoxTryKey", key).putLong("knoxTryAt", System.currentTimeMillis()).remove("knoxError").apply()
+            KnoxBridge.activateLicense(ctx, key)?.let { prefs.edit().putString("knoxError", it).apply() }
+        }
+        return prefs.getString("knoxError", null) ?: "activating"
+    }
+
+    fun onKnoxLicenseResult(context: Context, ok: Boolean, error: String?) {
+        init(context)
+        val key = prefs.getString("knoxTryKey", null)
+        prefs.edit().apply {
+            if (ok && key != null) putString("knoxActiveKey", key).remove("knoxError") else putString("knoxError", error ?: "activation failed")
+        }.apply()
+        repo()?.let { r -> scope.launch { applyNow(r) } }
+    }
+
+    // ---- Apps ----
+
+    /** New installs she isn't allowed yet become requests for the parents. */
+    private suspend fun requestNewApps(repo: DeviceRepository, p: Policy) {
+        val essential = scanner.essential()
+        val requested = prefs.getStringSet("requested", emptySet())!!.toMutableSet()
+        var changed = false
+        for (pkg in scanner.launchable()) {
+            if (pkg in essential || pkg in p.apps || pkg in requested) continue
+            val label = scanner.info(pkg, false)?.label ?: pkg
+            runCatching { repo.requestApp(pkg, label, "install") }.onSuccess { requested += pkg; changed = true }
+        }
+        if (changed) {
+            prefs.edit().putStringSet("requested", requested).apply()
+            refreshInventory(repo)
+        }
+    }
+
+    private suspend fun uninstallDenied(reqs: List<AppRequest>) {
+        val p = _policy.value ?: return
+        if (!p.uninstallDenied) return
+        for (r in reqs) {
+            if (r.status != AppState.BLOCKED || r.source != "install") continue
+            if (!scanner.isInstalled(r.packageName) || scanner.isSystem(r.packageName)) continue
+            Updater.uninstall(ctx, r.packageName)
+        }
+    }
+
+    fun onPackagesChanged() {
+        val r = repo() ?: return
+        packageJob?.cancel()
+        packageJob = scope.launch {
+            delay(1500) // several broadcasts arrive per install
+            applyNow(r)
+            refreshInventory(r)
+        }
+    }
+
+    private suspend fun refreshInventory(repo: DeviceRepository) {
+        val essential = scanner.essential()
+        val apps: Map<String, AppInfo> = scanner.launchable().mapNotNull { pkg -> scanner.info(pkg, pkg in essential)?.let { pkg to it } }.toMap()
+        val hash = MessageDigest.getInstance("SHA-256").digest(apps.toSortedMap().toString().toByteArray()).joinToString("") { "%02x".format(it) }
+        if (hash != prefs.getString("inventoryHash", null)) {
+            runCatching {
+                repo.inventoryRef.set(mapOf("apps" to apps, "updatedAt" to FieldValue.serverTimestamp())).await()
+                prefs.edit().putString("inventoryHash", hash).apply()
+            }.onFailure { Log.w(TAG, "inventory upload", it) }
+        }
+        val uploaded = prefs.getStringSet("icons", emptySet())!!.toMutableSet()
+        for (pkg in apps.keys - uploaded) {
+            val png = scanner.iconPng(pkg) ?: continue
+            runCatching { repo.iconsRef.document(pkg).set(mapOf("png" to png)).await() }.onSuccess { uploaded += pkg }
+        }
+        prefs.edit().putStringSet("icons", uploaded).apply()
+        // Drop install requests for apps she has since removed.
+        runCatching {
+            val reqs = repo.requestsRef.whereEqualTo("status", AppState.PENDING).get().await()
+            for (d in reqs.documents) {
+                val r = d.toObject<AppRequest>() ?: continue
+                if (r.source == "install" && !scanner.isInstalled(r.packageName)) {
+                    d.reference.delete()
+                    prefs.edit().putStringSet("requested", prefs.getStringSet("requested", emptySet())!! - r.packageName).apply()
+                }
+            }
+        }
+    }
+
+    // ---- Commands ----
+
+    private suspend fun finish(repo: DeviceRepository, id: String, ok: Boolean, result: String = "") {
+        runCatching { repo.commandsRef.document(id).update(mapOf("state" to if (ok) "done" else "failed", "result" to result)).await() }
+    }
+
+    private suspend fun handleCommand(repo: DeviceRepository, id: String, c: Command) {
+        Log.i(TAG, "command ${c.type}")
+        try {
+            when (c.type) {
+                CommandType.LOCK -> { enforcer.lockNow(); finish(repo, id, true) }
+                CommandType.SYNC -> { refreshInventory(repo); applyNow(repo); finish(repo, id, true, "Synced") }
+                CommandType.REBOOT -> { finish(repo, id, true); delay(1000); enforcer.reboot() }
+                CommandType.UPDATE_AGENT -> finish(repo, id, true, Updater.update(ctx, c.arg))
+                CommandType.UNINSTALL_APP -> { Updater.uninstall(ctx, c.arg); finish(repo, id, true) }
+                CommandType.REMOVE_MANAGEMENT -> {
+                    finish(repo, id, true, "Left management")
+                    runCatching { repo.deviceRef.update("status.isDeviceOwner", false).await() }
+                    listeners.forEach { it.remove() }
+                    enforcer.releaseAll()
+                    enforcer.leaveManagement()
+                }
+                else -> finish(repo, id, false, "Unknown command")
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "command failed", e)
+            finish(repo, id, false, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private suspend fun heartbeatLoop(repo: DeviceRepository) {
+        while (scope.isActive) {
+            val battery = ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            runCatching {
+                repo.deviceRef.update(mapOf("status.lastSeen" to FieldValue.serverTimestamp(), "status.batteryPercent" to battery)).await()
+            }
+            delay(15 * 60_000L)
+            refreshInventory(repo)
+        }
+    }
+}

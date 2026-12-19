@@ -1,0 +1,82 @@
+package io.github.mrmcyeet.bouncer.agent
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.provider.Telephony
+import android.telecom.TelecomManager
+import android.util.Base64
+import io.github.mrmcyeet.bouncer.core.AppInfo
+import java.io.ByteArrayOutputStream
+
+/** Finds the apps she can open, and which of them must never be paused. */
+class AppScanner(private val ctx: Context) {
+    private val pm = ctx.packageManager
+
+    /** Packages that show up in the app drawer. */
+    fun launchable(): Set<String> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong()))
+            .map { it.activityInfo.packageName }.toSet()
+    }
+
+    /** Things the phone needs to work, or that would lock her out of calling for help. */
+    fun essential(): Set<String> {
+        val set = mutableSetOf(
+            ctx.packageName,
+            "com.android.settings",
+            "com.android.systemui",
+            "com.google.android.gms",
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller",
+            "com.android.emergency",
+            "com.google.android.apps.safetyhub",
+            "com.samsung.android.emergency",
+        )
+        // Home screens.
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        pm.queryIntentActivities(home, PackageManager.ResolveInfoFlags.of(0)).forEach { set += it.activityInfo.packageName }
+        // Phone app, so emergency calls always work.
+        runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { set += it }
+        runCatching { ctx.getSystemService(TelecomManager::class.java).systemDialerPackage }.getOrNull()?.let { set += it }
+        return set
+    }
+
+    fun defaultSms(): String? = runCatching { Telephony.Sms.getDefaultSmsPackage(ctx) }.getOrNull()
+
+    fun info(pkg: String, essential: Boolean): AppInfo? = try {
+        val pi = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+        val ai = pi.applicationInfo ?: return null
+        AppInfo(
+            label = pm.getApplicationLabel(ai).toString(),
+            system = (ai.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0,
+            versionName = pi.versionName ?: "",
+            installedAt = pi.firstInstallTime,
+            essential = essential,
+        )
+    } catch (_: PackageManager.NameNotFoundException) { null }
+
+    fun isInstalled(pkg: String): Boolean = try {
+        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)); true
+    } catch (_: PackageManager.NameNotFoundException) { false }
+
+    fun isSystem(pkg: String): Boolean = try {
+        (pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0)).flags and ApplicationInfo.FLAG_SYSTEM) != 0
+    } catch (_: PackageManager.NameNotFoundException) { false }
+
+    /** App icon as a small Base64 PNG for the parent apps. */
+    fun iconPng(pkg: String, sizePx: Int = 96): String? = try {
+        val d = pm.getApplicationIcon(pkg)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, sizePx, sizePx)
+        d.draw(Canvas(bmp))
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    } catch (_: Throwable) { null }
+}

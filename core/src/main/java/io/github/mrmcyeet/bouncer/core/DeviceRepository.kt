@@ -1,0 +1,141 @@
+package io.github.mrmcyeet.bouncer.core
+
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.snapshots
+import com.google.firebase.firestore.toObject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import java.util.concurrent.ConcurrentHashMap
+
+/** Paths used by every part of Bouncer. Keep in sync with firestore.rules. */
+object Paths {
+    const val DEVICES = "devices"
+    const val PAIRING = "pairing"
+}
+
+/**
+ * Reads and changes one managed phone. Used by the manager app, and by the phone's own
+ * control panel, so both stay in sync through Firestore (which also queues writes offline).
+ */
+class DeviceRepository(
+    val deviceId: String,
+    private val actor: () -> String,
+    private val db: FirebaseFirestore = BouncerFirebase.db,
+) {
+    val deviceRef = db.collection(Paths.DEVICES).document(deviceId)
+    val policyRef = deviceRef.collection("config").document("policy")
+    val inventoryRef = deviceRef.collection("inventory").document("apps")
+    val requestsRef = deviceRef.collection("requests")
+    val commandsRef = deviceRef.collection("commands")
+    val iconsRef = deviceRef.collection("icons")
+
+    fun device(): Flow<DeviceDoc?> = deviceRef.snapshots().map { s -> s.toObject<DeviceDoc>()?.copy(id = s.id) }
+    fun policy(): Flow<Policy> = policyRef.snapshots().map { it.toObject<Policy>() ?: Policy() }
+    fun inventory(): Flow<Inventory> = inventoryRef.snapshots().map { it.toObject<Inventory>() ?: Inventory() }
+    fun requests(): Flow<List<AppRequest>> = requestsRef.orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
+        .snapshots().map { q -> q.documents.mapNotNull { it.toObject<AppRequest>() } }
+    fun commands(): Flow<List<Pair<String, Command>>> = commandsRef.orderBy("createdAt", Query.Direction.DESCENDING).limit(20)
+        .snapshots().map { q -> q.documents.mapNotNull { d -> d.toObject<Command>()?.let { d.id to it } } }
+
+    private val iconCache = ConcurrentHashMap<String, String>()
+    suspend fun icon(pkg: String): String? {
+        iconCache[pkg]?.let { return it }
+        return runCatching { iconsRef.document(pkg).get().await().getString("png") }.getOrNull()?.also { iconCache[pkg] = it }
+    }
+
+    private fun meta() = mapOf("updatedAt" to FieldValue.serverTimestamp(), "updatedBy" to actor())
+
+    private suspend fun mergePolicy(data: Map<String, Any?>) {
+        policyRef.set(data + meta(), SetOptions.merge()).await()
+    }
+
+    suspend fun setControl(key: String, restricted: Boolean) = mergePolicy(mapOf("controls" to mapOf(key to restricted)))
+
+    suspend fun setAppState(pkg: String, state: String) {
+        val batch = db.batch()
+        batch.set(policyRef, mapOf("apps" to mapOf(pkg to state)) + meta(), SetOptions.merge())
+        if (state != AppState.PENDING) {
+            batch.set(requestsRef.document(pkg), mapOf(
+                "status" to state, "decidedBy" to actor(), "decidedAt" to FieldValue.serverTimestamp(),
+            ), SetOptions.merge())
+        }
+        batch.commit().await()
+    }
+
+    suspend fun setAppStates(states: Map<String, String>) = mergePolicy(mapOf("apps" to states))
+
+    suspend fun setUninstallDenied(value: Boolean) = mergePolicy(mapOf("uninstallDenied" to value))
+    suspend fun setBiometricUnlock(value: Boolean) = mergePolicy(mapOf("biometricUnlock" to value))
+    suspend fun setKnoxLicense(key: String) = mergePolicy(mapOf("knoxLicenseKey" to key.trim()))
+
+    suspend fun setPin(pin: String) {
+        val (hash, salt) = Pin.hash(pin)
+        mergePolicy(mapOf("pinHash" to hash, "pinSalt" to salt))
+    }
+
+    suspend fun rename(name: String) { deviceRef.update("name", name.trim()).await() }
+
+    suspend fun sendCommand(type: String, arg: String = "") {
+        commandsRef.add(mapOf(
+            "type" to type, "arg" to arg, "createdBy" to actor(),
+            "createdAt" to FieldValue.serverTimestamp(), "state" to "new", "result" to "",
+        )).await()
+    }
+
+    /** Asks for an app from the phone (her side). */
+    suspend fun requestApp(pkg: String, label: String, source: String, note: String = "") {
+        requestsRef.document(pkg).set(mapOf(
+            "packageName" to pkg, "label" to label, "source" to source, "note" to note,
+            "status" to AppState.PENDING, "createdAt" to FieldValue.serverTimestamp(),
+            "decidedBy" to "", "decidedAt" to null,
+        )).await()
+    }
+
+    suspend fun deleteRequest(pkg: String) { requestsRef.document(pkg).delete().await() }
+
+    /** Makes a code another parent can enter (or scan) to start managing this phone. */
+    suspend fun createInvite(email: String): String = createPairing(db, deviceId, actor(), email, minutes = 30)
+
+    suspend fun removeManager(uid: String) {
+        deviceRef.update(mapOf(
+            "managerUids" to FieldValue.arrayRemove(uid),
+            "managerEmails.$uid" to FieldValue.delete(),
+        )).await()
+    }
+
+    companion object {
+        suspend fun createPairing(db: FirebaseFirestore, deviceId: String, uid: String, email: String, minutes: Int): String {
+            val code = Codes.newCode()
+            db.collection(Paths.PAIRING).document(code).set(mapOf(
+                "deviceId" to deviceId, "createdBy" to uid, "createdByEmail" to email,
+                "expiresAt" to Timestamp(java.util.Date(System.currentTimeMillis() + minutes * 60_000L)),
+            )).await()
+            return code
+        }
+
+        /** Joins a phone as a manager using a code shown on that phone or by another manager. */
+        suspend fun joinWithCode(db: FirebaseFirestore, rawCode: String, uid: String, email: String): String {
+            val code = Codes.normalize(rawCode)
+            val snap = db.collection(Paths.PAIRING).document(code).get().await()
+            val pairing = snap.toObject<Pairing>() ?: error("That code doesn't exist or has expired.")
+            if (pairing.deviceId.isEmpty()) error("That's a setup code for a new phone, not an invite.")
+            val exp = pairing.expiresAt
+            if (exp != null && exp.toDate().time < System.currentTimeMillis()) error("That code has expired. Make a new one.")
+            db.collection(Paths.DEVICES).document(pairing.deviceId).update(mapOf(
+                "managerUids" to FieldValue.arrayUnion(uid),
+                "managerEmails.$uid" to email,
+                "joinCode" to code,
+            )).await()
+            return pairing.deviceId
+        }
+
+        fun devicesFor(db: FirebaseFirestore, uid: String): Flow<List<DeviceDoc>> =
+            db.collection(Paths.DEVICES).whereArrayContains("managerUids", uid).snapshots()
+                .map { q -> q.documents.mapNotNull { d -> d.toObject<DeviceDoc>()?.copy(id = d.id) }.sortedBy { it.name } }
+    }
+}

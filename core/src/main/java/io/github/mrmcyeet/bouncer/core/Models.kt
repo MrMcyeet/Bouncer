@@ -1,0 +1,129 @@
+package io.github.mrmcyeet.bouncer.core
+
+import com.google.firebase.Timestamp
+
+/** State a parent gives an app. Anything not listed is treated as [PENDING]. */
+object AppState {
+    const val ALLOWED = "allowed"
+    const val BLOCKED = "blocked"
+    const val PENDING = "pending"
+}
+
+/**
+ * What the parents want the phone to enforce. Stored at devices/{id}/config/policy.
+ * Every field has a default so Firestore can deserialize partial documents.
+ */
+data class Policy(
+    /** Control key (see [Controls]) -> true when the thing is restricted/blocked. */
+    val controls: Map<String, Boolean> = emptyMap(),
+    /** Package name -> [AppState]. */
+    val apps: Map<String, String> = emptyMap(),
+    /** Uninstall an app automatically when its install request is denied. */
+    val uninstallDenied: Boolean = true,
+    /** Samsung Knox license key. Empty means Knox is not activated. */
+    val knoxLicenseKey: String = "",
+    /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */
+    val pinHash: String = "",
+    val pinSalt: String = "",
+    /** Allow fingerprint/face as well as the PIN on the phone itself. */
+    val biometricUnlock: Boolean = false,
+    val updatedAt: Timestamp? = null,
+    val updatedBy: String = "",
+)
+
+/** The root device document: devices/{id}. */
+data class DeviceDoc(
+    val id: String = "",
+    val name: String = "",
+    val manufacturer: String = "",
+    val model: String = "",
+    val sdkInt: Int = 0,
+    val agentVersion: String = "",
+    /** Firebase uid the phone itself signs in with. */
+    val deviceUid: String = "",
+    /** uids allowed to manage this phone. */
+    val managerUids: List<String> = emptyList(),
+    /** uid -> email, for display. */
+    val managerEmails: Map<String, String> = emptyMap(),
+    val createdAt: Timestamp? = null,
+    val capabilities: Capabilities = Capabilities(),
+    val status: DeviceStatus = DeviceStatus(),
+)
+
+/** What this particular phone can do. The UI only shows controls listed here. */
+data class Capabilities(
+    val controls: List<String> = emptyList(),
+    val knoxAvailable: Boolean = false,
+    val knoxApiLevel: Int = 0,
+    val canDisableStatusBar: Boolean = false,
+)
+
+data class DeviceStatus(
+    val lastSeen: Timestamp? = null,
+    val appliedAt: Timestamp? = null,
+    val isDeviceOwner: Boolean = false,
+    /** "inactive", "activating", "active", or an error message. */
+    val knoxLicense: String = "inactive",
+    /** Control key -> why it could not be applied. */
+    val failures: Map<String, String> = emptyMap(),
+    val batteryPercent: Int = -1,
+    val pendingCount: Int = 0,
+)
+
+/** One installed app as reported by the phone. */
+data class AppInfo(
+    val label: String = "",
+    val system: Boolean = false,
+    val versionName: String = "",
+    val installedAt: Long = 0,
+    /** Bouncer never suspends these (launcher, dialer, Bouncer itself...). */
+    val essential: Boolean = false,
+)
+
+/** devices/{id}/inventory/apps */
+data class Inventory(
+    val apps: Map<String, AppInfo> = emptyMap(),
+    val updatedAt: Timestamp? = null,
+)
+
+/** devices/{id}/requests/{package} */
+data class AppRequest(
+    val packageName: String = "",
+    val label: String = "",
+    /** "install" when she installed it, "ask" when she asked from Bouncer. */
+    val source: String = "install",
+    val note: String = "",
+    val status: String = AppState.PENDING,
+    val createdAt: Timestamp? = null,
+    val decidedBy: String = "",
+    val decidedAt: Timestamp? = null,
+)
+
+object CommandType {
+    const val LOCK = "lock"
+    const val REBOOT = "reboot"
+    const val SYNC = "sync"
+    const val UPDATE_AGENT = "update_agent"
+    const val UNINSTALL_APP = "uninstall_app"
+    const val REMOVE_MANAGEMENT = "remove_management"
+}
+
+/** devices/{id}/commands/{auto} */
+data class Command(
+    val type: String = "",
+    val arg: String = "",
+    val createdBy: String = "",
+    val createdAt: Timestamp? = null,
+    /** "new", "done", or "failed". */
+    val state: String = "new",
+    val result: String = "",
+)
+
+/** pairing/{code}: lets a new manager join a phone, or a new phone join a manager. */
+data class Pairing(
+    /** Empty for an enrollment code (phone not set up yet). */
+    val deviceId: String = "",
+    val createdBy: String = "",
+    val createdByEmail: String = "",
+    val expiresAt: Timestamp? = null,
+)
