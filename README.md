@@ -21,11 +21,11 @@ from yours. Changes sync through your own free Firebase project in a second or t
   hotspot, Bluetooth, NFC, USB, location, accounts, brightness, volume, date/time, language, factory reset,
   safe mode, developer options, other users, Secure Folder/app clones, camera, screenshots, calls, SMS…).
   For example: allow Bluetooth pairing but lock network settings.
-- **Apps inside apps.** Blocks floating windows/overlays; Knox turns off split screen and pop-up view.
+- **Apps inside apps.** Blocks floating windows/overlays; the Bouncer home screen mode stops apps opening other apps.
   Paused browsers can't be opened as in-app browser tabs either.
-- **Samsung Knox** (with a free Knox license key): lock the notification shade, block recovery mode,
-  power off, the recent-apps screen, share sheet, and more.
-- **Dynamic UI.** The phone reports which controls it supports (Android version, Knox or not), and both apps
+- **Notification shade.** Lock it entirely, or use the Bouncer home screen to keep notifications and hide
+  quick settings.
+- **Dynamic UI.** The phone reports which controls it supports (by Android version), and both apps
   only show those.
 - **Remote actions:** lock, restart, sync, update Bouncer, stop managing.
 

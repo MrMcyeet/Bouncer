@@ -71,7 +71,6 @@ class DeviceRepository(
 
     suspend fun setUninstallDenied(value: Boolean) = mergePolicy(mapOf("uninstallDenied" to value))
     suspend fun setBiometricUnlock(value: Boolean) = mergePolicy(mapOf("biometricUnlock" to value))
-    suspend fun setKnoxLicense(key: String) = mergePolicy(mapOf("knoxLicenseKey" to key.trim()))
 
     suspend fun setPin(pin: String) {
         val (hash, salt) = Pin.hash(pin)

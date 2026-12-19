@@ -57,12 +57,11 @@ private fun Category.icon() = when (this) {
     Category.COMMUNICATION -> Icons.Rounded.Call
     Category.CAMERA -> Icons.Rounded.CameraAlt
     Category.SYSTEM -> Icons.Rounded.Settings
-    Category.SAMSUNG -> Icons.Rounded.Shield
 }
 
 @Composable
 fun RulesTab(ui: DeviceUi, modifier: Modifier) {
-    // Only what this phone reports it can do. Knox controls only once the phone has Knox.
+    // Only what this phone reports it can do.
     val shown = Controls.all.filter { it.key in ui.supported }
     val byCat = shown.groupBy { it.category }
     LazyColumn(modifier.fillMaxWidth()) {
@@ -72,26 +71,6 @@ fun RulesTab(ui: DeviceUi, modifier: Modifier) {
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
-        }
-        if (ui.device.capabilities.knoxAvailable && ui.device.status.knoxLicense != "active") {
-            item {
-                Card(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                ) {
-                    ListItem(
-                        headlineContent = { Text("Samsung Knox controls are optional") },
-                        supportingContent = { Text("They need a Knox license key (More → Samsung Knox). Everything outside the Samsung Knox section works without one.") },
-                        leadingContent = { Icon(Icons.Rounded.Lock, null) },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            supportingColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            leadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        ),
-                    )
-                }
-            }
         }
         items(Category.entries.filter { byCat[it] != null }, key = { it.name }) { cat ->
             CategoryCard(ui, cat, byCat.getValue(cat))
@@ -132,7 +111,6 @@ private fun CategoryCard(ui: DeviceUi, cat: Category, controls: List<Control>) {
 private fun ControlRow(ui: DeviceUi, c: Control) {
     val restricted = ui.policy.controls[c.key] == true
     val failure = ui.device.status.failures[c.key]
-    val knoxInactive = c.kind == ControlKind.KNOX && ui.device.status.knoxLicense != "active"
     ListItem(
         headlineContent = { Text(c.title) },
         supportingContent = {
@@ -147,7 +125,6 @@ private fun ControlRow(ui: DeviceUi, c: Control) {
         trailingContent = {
             Switch(
                 checked = !restricted,
-                enabled = !knoxInactive,
                 onCheckedChange = { allow -> ui.act { ui.repo.setControl(c.key, !allow) } },
             )
         },

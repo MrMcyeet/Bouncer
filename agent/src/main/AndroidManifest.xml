@@ -15,12 +15,6 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
-    <!-- Samsung Knox (only used on Samsung phones once a license is activated) -->
-    <uses-permission android:name="com.samsung.android.knox.permission.KNOX_RESTRICTION_MGMT" />
-    <uses-permission android:name="com.samsung.android.knox.permission.KNOX_KIOSK_MODE" />
-    <uses-permission android:name="com.samsung.android.knox.permission.KNOX_APP_MGMT" />
-    <uses-permission android:name="com.samsung.android.knox.permission.KNOX_HW_CONTROL" />
-    <uses-permission android:name="com.samsung.android.knox.permission.KNOX_CUSTOM_SYSTEM" />
 
     <application
         android:name=".AgentApp"
@@ -113,15 +107,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
-            android:name=".knox.KnoxLicenseReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.samsung.android.knox.intent.action.KNOX_LICENSE_STATUS" />
-                <action android:name="com.samsung.android.knox.intent.action.LICENSE_STATUS" />
             </intent-filter>
         </receiver>
 

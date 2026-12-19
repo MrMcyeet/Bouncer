@@ -20,8 +20,6 @@ data class Policy(
     val apps: Map<String, String> = emptyMap(),
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
-    /** Samsung Knox license key. Empty means Knox is not activated. */
-    val knoxLicenseKey: String = "",
     /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */
     val pinHash: String = "",
     val pinSalt: String = "",
@@ -53,8 +51,6 @@ data class DeviceDoc(
 /** What this particular phone can do. The UI only shows controls listed here. */
 data class Capabilities(
     val controls: List<String> = emptyList(),
-    val knoxAvailable: Boolean = false,
-    val knoxApiLevel: Int = 0,
     val canDisableStatusBar: Boolean = false,
 )
 
@@ -63,7 +59,6 @@ data class DeviceStatus(
     val appliedAt: Timestamp? = null,
     val isDeviceOwner: Boolean = false,
     /** "inactive", "activating", "active", or an error message. */
-    val knoxLicense: String = "inactive",
     /** Control key -> why it could not be applied. */
     val failures: Map<String, String> = emptyMap(),
     val batteryPercent: Int = -1,

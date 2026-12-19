@@ -1,6 +1,6 @@
 package io.github.mrmcyeet.bouncer.core
 
-enum class ControlKind { USER_RESTRICTION, DPM, KNOX }
+enum class ControlKind { USER_RESTRICTION, DPM }
 
 enum class Category(val title: String, val blurb: String) {
     NETWORK("Network & internet", "Wi‑Fi, mobile data, VPN and hotspot settings"),
@@ -13,11 +13,7 @@ enum class Category(val title: String, val blurb: String) {
     COMMUNICATION("Calls & messages", "Phone calls and texting"),
     CAMERA("Camera & capture", "Camera, microphone and screenshots"),
     SYSTEM("System & security", "Date, language, reset and other users"),
-    SAMSUNG("Samsung Knox", "Extra controls only Samsung phones have"),
 }
-
-/** Knox call: target object, method name, and whether the method takes "allow" (true) or "disable" semantics. */
-enum class KnoxTarget { RESTRICTION, KIOSK }
 
 data class Control(
     val key: String,
@@ -29,8 +25,6 @@ data class Control(
     /** Restricted by default when a phone is first enrolled. */
     val defaultOn: Boolean = false,
     val warning: String? = null,
-    val knoxTarget: KnoxTarget? = null,
-    val knoxMethod: String? = null,
 )
 
 /**
@@ -45,12 +39,8 @@ object Controls {
     private fun dpm(key: String, cat: Category, title: String, desc: String, minSdk: Int = 1, def: Boolean = false, warning: String? = null) =
         Control("dpm.$key", ControlKind.DPM, cat, title, desc, minSdk, def, warning)
 
-    private fun knox(key: String, target: KnoxTarget, method: String, title: String, desc: String, def: Boolean = false, warning: String? = null, cat: Category = Category.SAMSUNG) =
-        Control("knox.$key", ControlKind.KNOX, cat, title, desc, 1, def, warning, target, method)
-
     // Status bar / shade keys referenced by the agent.
     const val STATUS_BAR_DPM = "dpm.status_bar"
-    const val STATUS_BAR_KNOX = "knox.status_bar_expansion"
     const val CAMERA = "dpm.camera"
     const val SCREEN_CAPTURE = "dpm.screen_capture"
     const val AUTO_TIME = "dpm.auto_time"
@@ -104,7 +94,6 @@ object Controls {
         ur("no_install_apps", Category.APPS, "All installs", "Blocks every install, including from the Play Store.", warning = "This also blocks Play Store updates. Leave it off: Bouncer already pauses new apps until you approve them."),
         // Apps inside apps
         ur("no_create_windows", Category.APPS_IN_APPS, "Floating windows & overlays", "Apps can't draw over other apps (chat heads, floating players).", def = true),
-        knox("multi_window", KnoxTarget.KIOSK, "allowMultiWindowMode", "Split screen & pop-up view", "Turns off split screen and Samsung pop-up windows.", def = true, cat = Category.APPS_IN_APPS),
         // Communication
         ur("no_outgoing_calls", Category.COMMUNICATION, "Outgoing calls", "Can't make calls (emergency calls still work)."),
         ur("no_sms", Category.COMMUNICATION, "Text messages", "Can't send or receive SMS."),
@@ -118,8 +107,8 @@ object Controls {
         // System
         dpm("home_mode", Category.SYSTEM, "Quick settings & normal home screen",
             "Switch off to use Bouncer's home screen instead: she keeps notifications, but quick settings are hidden, only allowed apps show, and apps can't open apps you haven't allowed.",
-            warning = "If you switch this off, keep the notification shade switches on so she still sees notifications."),
-        dpm("status_bar", Category.SYSTEM, "Notification shade", "The status bar can't be pulled down (notifications and quick settings).", warning = "Uses Knox on Samsung phones when Knox is active."),
+            warning = "If you switch this off, keep the Notification shade switch on so she still sees notifications."),
+        dpm("status_bar", Category.SYSTEM, "Notification shade", "The status bar can't be pulled down (notifications and quick settings)."),
         ur("no_config_date_time", Category.SYSTEM, "Date & time", "Can't change the date, time or time zone.", 28, def = true),
         dpm("auto_time", Category.SYSTEM, "Force automatic time", "Time always comes from the network.", 30, def = true),
         ur("no_config_locale", Category.SYSTEM, "Language", "Can't change the language.", 28),
@@ -132,20 +121,6 @@ object Controls {
         ur("no_add_clone_profile", Category.SYSTEM, "Dual Messenger / app clones", "Can't clone apps.", 34, def = true),
         ur("no_add_private_profile", Category.SYSTEM, "Private space", "Can't create a private space to hide apps.", 35, def = true),
         ur("no_system_error_dialogs", Category.SYSTEM, "Crash dialogs", "Hides system crash dialogs.", 28),
-        // Samsung Knox
-        knox("status_bar_expansion", KnoxTarget.RESTRICTION, "allowStatusBarExpansion", "Notification shade (Knox)", "Can't pull down the notification shade or quick settings.", def = true),
-        knox("settings_changes", KnoxTarget.RESTRICTION, "allowSettingsChanges", "All settings changes", "Blocks every change in Settings.", warning = "This overrides the per-category list. Usually leave it off."),
-        knox("power_off", KnoxTarget.RESTRICTION, "allowPowerOff", "Power off", "Can't turn the phone off."),
-        knox("firmware_recovery", KnoxTarget.RESTRICTION, "allowFirmwareRecovery", "Recovery mode", "Can't boot into recovery to wipe the phone.", def = true),
-        knox("ota_upgrade", KnoxTarget.RESTRICTION, "allowOTAUpgrade", "System updates", "Can't install system updates.", warning = "Leave this off unless an update breaks something; updates fix security holes."),
-        knox("safe_mode", KnoxTarget.RESTRICTION, "allowSafeMode", "Safe mode (Knox)", "Can't boot into safe mode.", def = true),
-        knox("developer_mode", KnoxTarget.RESTRICTION, "allowDeveloperMode", "Developer mode (Knox)", "Can't turn on developer mode.", def = true),
-        knox("stop_system_app", KnoxTarget.RESTRICTION, "allowStopSystemApp", "Stopping system apps", "Can't force stop system apps."),
-        knox("share_list", KnoxTarget.RESTRICTION, "allowShareList", "Share sheet", "Can't use the share menu."),
-        knox("clipboard_share", KnoxTarget.RESTRICTION, "allowClipboardShare", "Clipboard sharing", "Can't share the clipboard between apps."),
-        knox("smart_clip", KnoxTarget.RESTRICTION, "allowSmartClipMode", "Smart select", "Can't use Smart select."),
-        knox("usb_host_storage", KnoxTarget.RESTRICTION, "allowUsbHostStorage", "USB storage (Knox)", "Can't use USB drives."),
-        knox("task_manager", KnoxTarget.KIOSK, "allowTaskManager", "Recent apps screen", "Can't open the recent apps screen."),
     )
 
     val byKey: Map<String, Control> = all.associateBy { it.key }

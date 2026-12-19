@@ -19,7 +19,6 @@ import io.github.mrmcyeet.bouncer.core.AppRequest
 import io.github.mrmcyeet.bouncer.core.AppState
 import io.github.mrmcyeet.bouncer.core.BouncerFirebase
 import io.github.mrmcyeet.bouncer.core.Capabilities
-import io.github.mrmcyeet.bouncer.core.ControlKind
 import io.github.mrmcyeet.bouncer.core.Controls
 import io.github.mrmcyeet.bouncer.core.DeviceDoc
 import io.github.mrmcyeet.bouncer.core.DeviceRepository
@@ -55,8 +54,8 @@ class ScreenshotTest {
         id = "phone1", name = "Daughter's phone", manufacturer = "samsung", model = "SM-A536U", sdkInt = 36,
         agentVersion = "0.1.1", deviceUid = "phone1", managerUids = listOf("parent1", "parent2"),
         managerEmails = mapOf("parent1" to "parent@example.com", "parent2" to "other.parent@example.com"),
-        capabilities = Capabilities(controls = Controls.all.map { it.key }, knoxAvailable = true, knoxApiLevel = 38, canDisableStatusBar = true),
-        status = DeviceStatus(lastSeen = ago(4), appliedAt = ago(4), isDeviceOwner = true, knoxLicense = "inactive", batteryPercent = 72, pendingCount = 2),
+        capabilities = Capabilities(controls = Controls.all.map { it.key }, canDisableStatusBar = true),
+        status = DeviceStatus(lastSeen = ago(4), appliedAt = ago(4), isDeviceOwner = true, batteryPercent = 72, pendingCount = 2),
     )
     private val policy = Policy(
         controls = Controls.defaults() + mapOf(
@@ -119,6 +118,5 @@ class ScreenshotTest {
 
     @Test fun catalogIsConsistent() {
         check(Controls.all.map { it.key }.toSet().size == Controls.all.size) { "duplicate control keys" }
-        check(Controls.all.filter { it.kind == ControlKind.KNOX }.all { it.knoxMethod != null })
     }
 }

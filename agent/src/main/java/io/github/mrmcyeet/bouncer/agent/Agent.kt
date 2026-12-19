@@ -10,7 +10,6 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.toObject
-import io.github.mrmcyeet.bouncer.agent.knox.KnoxBridge
 import io.github.mrmcyeet.bouncer.core.AppInfo
 import io.github.mrmcyeet.bouncer.core.AppRequest
 import io.github.mrmcyeet.bouncer.core.AppState
@@ -106,8 +105,6 @@ object Agent {
 
     private fun capabilities() = mapOf(
         "controls" to enforcer.supported(),
-        "knoxAvailable" to KnoxBridge.available,
-        "knoxApiLevel" to KnoxBridge.apiLevel,
         "canDisableStatusBar" to enforcer.canDisableStatusBar(),
     )
 
@@ -142,7 +139,7 @@ object Agent {
             "managerEmails" to emails,
             "enrollCode" to (if (managers.isEmpty()) "" else code),
             "createdAt" to FieldValue.serverTimestamp(),
-            "status" to mapOf("isDeviceOwner" to enforcer.isOwner, "knoxLicense" to "inactive", "failures" to emptyMap<String, String>()),
+            "status" to mapOf("isDeviceOwner" to enforcer.isOwner, "failures" to emptyMap<String, String>()),
         )).await()
         // Starting policy: sensible protections on, and every app already on the phone allowed.
         val supported = enforcer.supported().toSet()
@@ -183,8 +180,7 @@ object Agent {
     /** Re-applies the whole policy. Safe to call often. */
     suspend fun applyNow(repo: DeviceRepository) = applyMutex.withLock {
         val p = _policy.value ?: return@withLock
-        val knoxState = handleKnoxLicense(p)
-        val failures = enforcer.apply(p, knoxState == "active")
+        val failures = enforcer.apply(p)
         requestNewApps(repo, p)
         runCatching {
             repo.deviceRef.update(mapOf(
@@ -192,34 +188,8 @@ object Agent {
                 "status.appliedAt" to FieldValue.serverTimestamp(),
                 "status.lastSeen" to FieldValue.serverTimestamp(),
                 "status.isDeviceOwner" to enforcer.isOwner,
-                "status.knoxLicense" to knoxState,
             ))
         }
-    }
-
-    // ---- Knox license ----
-
-    private fun handleKnoxLicense(p: Policy): String {
-        if (!KnoxBridge.available) return "unavailable"
-        val key = p.knoxLicenseKey
-        if (key.isBlank()) return "inactive"
-        if (prefs.getString("knoxActiveKey", null) == key) return "active"
-        val lastTry = prefs.getLong("knoxTryAt", 0)
-        val tried = prefs.getString("knoxTryKey", null)
-        if (tried != key || System.currentTimeMillis() - lastTry > 10 * 60_000L) {
-            prefs.edit().putString("knoxTryKey", key).putLong("knoxTryAt", System.currentTimeMillis()).remove("knoxError").apply()
-            KnoxBridge.activateLicense(ctx, key)?.let { prefs.edit().putString("knoxError", it).apply() }
-        }
-        return prefs.getString("knoxError", null) ?: "activating"
-    }
-
-    fun onKnoxLicenseResult(context: Context, ok: Boolean, error: String?) {
-        init(context)
-        val key = prefs.getString("knoxTryKey", null)
-        prefs.edit().apply {
-            if (ok && key != null) putString("knoxActiveKey", key).remove("knoxError") else putString("knoxError", error ?: "activation failed")
-        }.apply()
-        repo()?.let { r -> scope.launch { applyNow(r) } }
     }
 
     // ---- Apps ----

@@ -4,14 +4,13 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.os.Build
 import android.util.Log
-import io.github.mrmcyeet.bouncer.agent.knox.KnoxBridge
 import io.github.mrmcyeet.bouncer.core.AppState
 import io.github.mrmcyeet.bouncer.core.Control
 import io.github.mrmcyeet.bouncer.core.ControlKind
 import io.github.mrmcyeet.bouncer.core.Controls
 import io.github.mrmcyeet.bouncer.core.Policy
 
-/** Turns a [Policy] into actual Android / Knox settings. */
+/** Turns a [Policy] into actual Android settings. */
 class Enforcer(private val ctx: Context) {
     private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
     private val admin = AdminReceiver.component(ctx)
@@ -35,29 +34,27 @@ class Enforcer(private val ctx: Context) {
     fun supported(): List<String> = Controls.all.filter { c ->
         when (c.kind) {
             ControlKind.USER_RESTRICTION, ControlKind.DPM -> Build.VERSION.SDK_INT >= c.minSdk
-            ControlKind.KNOX -> KnoxBridge.available && KnoxBridge.supports(c)
         }
     }.map { it.key }
 
     /**
      * Applies every control and app rule. Returns control key -> reason for anything that failed.
-     * [knoxActive] says whether Knox calls are worth attempting.
      */
-    fun apply(policy: Policy, knoxActive: Boolean): Map<String, String> {
+    fun apply(policy: Policy): Map<String, String> {
         if (!isOwner) return mapOf("owner" to "Bouncer is not the device owner")
         val failures = mutableMapOf<String, String>()
         val supported = supported().toSet()
         for (c in Controls.all) {
             if (c.key !in supported) continue
             val on = policy.controls[c.key] == true
-            val err = try { applyControl(c, on, knoxActive) } catch (e: Throwable) { e.message ?: e.javaClass.simpleName }
+            val err = try { applyControl(c, on) } catch (e: Throwable) { e.message ?: e.javaClass.simpleName }
             if (err != null) failures[c.key] = err
         }
         failures += applyApps(policy)
         return failures
     }
 
-    private fun applyControl(c: Control, on: Boolean, knoxActive: Boolean): String? = when (c.kind) {
+    private fun applyControl(c: Control, on: Boolean): String? = when (c.kind) {
         ControlKind.USER_RESTRICTION -> {
             if (on) dpm.addUserRestriction(admin, c.key) else dpm.clearUserRestriction(admin, c.key); null
         }
@@ -69,8 +66,6 @@ class Enforcer(private val ctx: Context) {
             Controls.HOME_MODE -> null // applied in applyApps, which knows the allowed apps
             else -> "Unknown control"
         }
-        // Without a license Knox refuses every call; the apps show these switches as unavailable.
-        ControlKind.KNOX -> if (!knoxActive) null else KnoxBridge.apply(ctx, c, on)
     }
 
     /** Pauses every app she may not use; un-pauses the rest. */
@@ -134,7 +129,7 @@ class Enforcer(private val ctx: Context) {
     /** Undoes everything. Used right before leaving management. */
     fun releaseAll() {
         runCatching { applyHomeMode(false, emptySet()) }
-        for (c in Controls.all) runCatching { applyControl(c, false, KnoxBridge.available) }
+        for (c in Controls.all) runCatching { applyControl(c, false) }
         runCatching {
             val all = scanner.launchable().filter { isSuspended(it) }
             if (all.isNotEmpty()) dpm.setPackagesSuspended(admin, all.toTypedArray(), false)

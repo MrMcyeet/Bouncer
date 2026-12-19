@@ -131,9 +131,6 @@ private fun StatusCard(ui: DeviceUi) {
                 )
                 Text("${d.manufacturer.replaceFirstChar { it.uppercase() }} ${d.model} · Android ${androidVersion(d.sdkInt)}", style = MaterialTheme.typography.bodyMedium)
                 Text("Last checked in ${relativeTime(s.lastSeen)}" + (if (s.batteryPercent >= 0) " · ${s.batteryPercent}% battery" else ""), style = MaterialTheme.typography.bodySmall)
-                if (d.capabilities.knoxAvailable) {
-                    Text("Samsung Knox: " + when (s.knoxLicense) { "active" -> "active"; "inactive" -> "not activated"; else -> s.knoxLicense }, style = MaterialTheme.typography.bodySmall)
-                }
             }
         }
     }

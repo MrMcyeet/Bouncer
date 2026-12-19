@@ -105,23 +105,6 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
             )
         }
 
-        if (ui.device.capabilities.knoxAvailable) {
-            SectionTitle("Samsung Knox")
-            Group {
-                ListItem(
-                    headlineContent = { Text("License key") },
-                    supportingContent = {
-                        Text(
-                            (if (ui.policy.knoxLicenseKey.isBlank()) "Not set" else "••••" + ui.policy.knoxLicenseKey.takeLast(4)) +
-                                " · Status: " + ui.device.status.knoxLicense,
-                        )
-                    },
-                    leadingContent = { Icon(Icons.Rounded.Key, null) },
-                    modifier = Modifier.clickableItem { dialog = "knox" }, colors = clear,
-                )
-            }
-        }
-
         SectionTitle("Parents")
         Group {
             ui.device.managerUids.forEach { uid ->
@@ -171,7 +154,6 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
     when (dialog) {
         "rename" -> TextDialog("Rename phone", "Name", ui.device.name, onDismiss = { dialog = null }) { ui.act("Renamed") { ui.repo.rename(it) } }
         "pin" -> PinDialog(onDismiss = { dialog = null }) { ui.act("PIN updated") { ui.repo.setPin(it) } }
-        "knox" -> TextDialog("Knox license key", "License key", ui.policy.knoxLicenseKey, onDismiss = { dialog = null }) { ui.act("Saved. The phone will activate Knox.") { ui.repo.setKnoxLicense(it) } }
         "invite" -> InviteDialog(ui, onDismiss = { dialog = null })
         "reboot" -> ConfirmDialog("Restart her phone?", "It will restart right away.", "Restart", onDismiss = { dialog = null }) {
             ui.act("Restarting…") { ui.repo.sendCommand(CommandType.REBOOT) }

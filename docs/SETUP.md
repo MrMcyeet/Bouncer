@@ -39,19 +39,7 @@ The free Spark plan is plenty: Bouncer uses Firestore and Authentication only.
 
 The phone appears in Bouncer Manager within a minute, already linked to your account.
 
-## 4. Samsung Knox (optional, Samsung only)
-
-> Samsung only gives Knox license keys to registered businesses. Bouncer works without one: the notification
-> shade can still be locked (Settings → System & security → Notification shade), and the Bouncer home screen
-> blocks quick settings and split screen. Skip this section if you don't have a business.
-
-1. Sign in to the Knox Developer Portal with a Samsung account.
-2. **License keys → Get a license key**, choose **Knox Platform for Enterprise**.
-3. In Bouncer Manager → the phone → **More → Samsung Knox → License key**, paste it.
-
-The phone activates the key itself. The **Settings → Samsung Knox** section then becomes available.
-
-## 5. More parents or phones
+## 4. More parents or phones
 
 - From any manager, or from her phone's control panel: **More → Add another parent or phone**. A code and QR
   code appear for 30 minutes.
@@ -62,13 +50,13 @@ The phone activates the key itself. The **Settings → Samsung Knox** section th
 - **Requests** show on the Overview tab with a badge. Approve or deny.
 - **Apps** tab: every app on her phone with Block / Allow buttons. Pending apps sort to the top.
 - **Settings** tab: switch a category on to let her change it; everything off is locked.
-- **More**: PIN, fingerprint, Knox, parents, restart, update Bouncer, stop managing.
+- **More**: PIN, fingerprint, parents, restart, update Bouncer, stop managing.
 
 ## Notifications without quick settings
 
 Settings → System & security → **Quick settings & normal home screen**. Switch it off and Bouncer becomes her
 home screen: notifications still work, quick settings are hidden, only allowed apps appear, and allowed apps
-can't open apps you haven't allowed (Android's lock task mode). Keep the notification shade switches on when
+can't open apps you haven't allowed (Android's lock task mode). Keep the Notification shade switch on when
 you use it. If an allowed app can't open something it needs (a sign-in page, a file picker), allow that app too
 or switch the mode back on.
 
