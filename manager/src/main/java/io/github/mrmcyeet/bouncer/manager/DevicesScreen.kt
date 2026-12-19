@@ -53,6 +53,11 @@ import io.github.mrmcyeet.bouncer.ui.relativeTime
 @Composable
 fun DevicesScreen(me: Me, onOpen: (String) -> Unit, onSetup: () -> Unit, onLink: () -> Unit) {
     val devices by remember(me.uid) { DeviceRepository.devicesFor(BouncerFirebase.db, me.uid) }.collectAsState(initial = null)
+    DevicesContent(me, devices, onOpen, onSetup, onLink)
+}
+
+@Composable
+fun DevicesContent(me: Me, devices: List<DeviceDoc>?, onOpen: (String) -> Unit, onSetup: () -> Unit, onLink: () -> Unit, onSignOut: () -> Unit = { BouncerFirebase.auth.signOut() }) {
     var fabOpen by rememberSaveable { mutableStateOf(false) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -61,7 +66,7 @@ fun DevicesScreen(me: Me, onOpen: (String) -> Unit, onSetup: () -> Unit, onLink:
             LargeFlexibleTopAppBar(
                 title = { Text("Phones") },
                 subtitle = { Text(me.email) },
-                actions = { IconButton(onClick = { BouncerFirebase.auth.signOut() }) { Icon(Icons.AutoMirrored.Rounded.Logout, "Sign out") } },
+                actions = { IconButton(onClick = onSignOut) { Icon(Icons.AutoMirrored.Rounded.Logout, "Sign out") } },
                 scrollBehavior = scroll,
             )
         },

@@ -1,0 +1,124 @@
+package io.github.mrmcyeet.bouncer.manager
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.google.firebase.Timestamp
+import io.github.mrmcyeet.bouncer.core.AppInfo
+import io.github.mrmcyeet.bouncer.core.AppRequest
+import io.github.mrmcyeet.bouncer.core.AppState
+import io.github.mrmcyeet.bouncer.core.BouncerFirebase
+import io.github.mrmcyeet.bouncer.core.Capabilities
+import io.github.mrmcyeet.bouncer.core.ControlKind
+import io.github.mrmcyeet.bouncer.core.Controls
+import io.github.mrmcyeet.bouncer.core.DeviceDoc
+import io.github.mrmcyeet.bouncer.core.DeviceRepository
+import io.github.mrmcyeet.bouncer.core.DeviceStatus
+import io.github.mrmcyeet.bouncer.core.Inventory
+import io.github.mrmcyeet.bouncer.core.Policy
+import io.github.mrmcyeet.bouncer.ui.BouncerTheme
+import io.github.mrmcyeet.bouncer.ui.DeviceScreenContent
+import io.github.mrmcyeet.bouncer.ui.Me
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.Date
+
+/**
+ * Renders the real screens with sample data to PNG files (no phone or emulator needed).
+ * Run: ./gradlew :manager:testDebugUnitTest -Pscreenshots=/some/dir
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h914dp-420dpi", application = Application::class)
+class ScreenshotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val out = System.getProperty("screenshots") ?: "build/screenshots"
+    private val me = Me("parent1", "parent@example.com")
+    private fun ago(minutes: Int) = Timestamp(Date(System.currentTimeMillis() - minutes * 60_000L))
+
+    private val device = DeviceDoc(
+        id = "phone1", name = "Daughter's phone", manufacturer = "samsung", model = "SM-A536U", sdkInt = 36,
+        agentVersion = "0.1.1", deviceUid = "phone1", managerUids = listOf("parent1", "parent2"),
+        managerEmails = mapOf("parent1" to "parent@example.com", "parent2" to "other.parent@example.com"),
+        capabilities = Capabilities(controls = Controls.all.map { it.key }, knoxAvailable = true, knoxApiLevel = 38, canDisableStatusBar = true),
+        status = DeviceStatus(lastSeen = ago(4), appliedAt = ago(4), isDeviceOwner = true, knoxLicense = "inactive", batteryPercent = 72, pendingCount = 2),
+    )
+    private val policy = Policy(
+        controls = Controls.defaults() + mapOf(
+            "no_config_wifi" to true, "no_add_wifi_config" to true, "no_config_mobile_networks" to true,
+            "no_airplane_mode" to true, "no_config_tethering" to true, "no_modify_accounts" to true,
+        ),
+        apps = mapOf(
+            "com.sample.messages" to AppState.ALLOWED, "com.sample.camera" to AppState.ALLOWED, "com.sample.music" to AppState.ALLOWED,
+            "com.sample.homework" to AppState.ALLOWED, "com.sample.maps" to AppState.ALLOWED, "com.sample.browser" to AppState.BLOCKED,
+            "com.sample.videos" to AppState.BLOCKED,
+        ),
+        pinHash = "set", pinSalt = "set",
+    )
+    private val inventory = Inventory(
+        apps = mapOf(
+            "com.sample.messages" to AppInfo("Messages", system = false), "com.sample.camera" to AppInfo("Camera", system = false),
+            "com.sample.music" to AppInfo("Music", system = false), "com.sample.homework" to AppInfo("Homework Helper", system = false),
+            "com.sample.maps" to AppInfo("Maps", system = false), "com.sample.browser" to AppInfo("Web Browser", system = false),
+            "com.sample.videos" to AppInfo("Video Shorts", system = false), "com.sample.game" to AppInfo("Block Builder Game", system = false),
+            "com.sample.phone" to AppInfo("Phone", system = true, essential = true),
+        ),
+    )
+    private val requests = listOf(
+        AppRequest("com.sample.game", "Block Builder Game", "install", "", AppState.PENDING, ago(12)),
+        AppRequest("com.sample.chat", "Group Chat", "ask", "Everyone in my class uses it for homework", AppState.PENDING, ago(95)),
+    )
+
+    @Before fun setUp() {
+        BouncerFirebase.init(ApplicationProvider.getApplicationContext(), "demo-screens", "1:1:android:1", "demo-key")
+        BouncerFirebase.db.disableNetwork()
+    }
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        rule.setContent { BouncerTheme { Surface(Modifier.fillMaxSize()) { content() } } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("$out/$name.png")
+    }
+
+    private fun deviceTab(name: String, tab: Int, local: Boolean = false, before: () -> Unit = {}) {
+        val repo = DeviceRepository("phone1", { "parent1" })
+        rule.setContent {
+            BouncerTheme { Surface(Modifier.fillMaxSize()) { DeviceScreenContent(repo, device, policy, inventory, requests, me, local, onBack = {}, initialTab = tab) } }
+        }
+        rule.waitForIdle()
+        before()
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("$out/$name.png")
+    }
+
+    @Test fun signIn() = shot("1-sign-in") { SignInScreen() }
+    @Test fun phones() = shot("2-phones") {
+        DevicesContent(me, listOf(device, device.copy(id = "phone2", name = "Family tablet", model = "SM-X210", status = device.status.copy(lastSeen = ago(40)))), {}, {}, {}, {})
+    }
+    @Test fun setup() = shot("3-set-up-new-phone") { SetupScreen(me, onBack = {}) }
+    @Test fun overview() = deviceTab("4-overview", 0)
+    @Test fun apps() = deviceTab("5-apps", 1)
+    @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
+    @Test fun more() = deviceTab("7-more", 3)
+    @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)
+
+    @Test fun catalogIsConsistent() {
+        check(Controls.all.map { it.key }.toSet().size == Controls.all.size) { "duplicate control keys" }
+        check(Controls.all.filter { it.kind == ControlKind.KNOX }.all { it.knoxMethod != null })
+    }
+}

@@ -88,13 +88,20 @@ fun DeviceScreen(repo: DeviceRepository, me: Me, local: Boolean, onBack: (() -> 
     val policy by remember(repo) { repo.policy() }.collectAsState(initial = null)
     val inventory by remember(repo) { repo.inventory() }.collectAsState(initial = Inventory())
     val requests by remember(repo) { repo.requests() }.collectAsState(initial = emptyList())
+    DeviceScreenContent(repo, device, policy, inventory, requests, me, local, onBack)
+}
+
+/** The control panel with its data passed in, so it can also be rendered with sample data. */
+@Composable
+fun DeviceScreenContent(
+    repo: DeviceRepository, d: DeviceDoc?, p: Policy?, inventory: Inventory,
+    requests: List<io.github.mrmcyeet.bouncer.core.AppRequest>, me: Me, local: Boolean,
+    onBack: (() -> Unit)? = null, initialTab: Int = 0,
+) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    val d = device
-    val p = policy
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {

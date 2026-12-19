@@ -42,6 +42,17 @@ android {
         versionCode = (property("bouncer.versionCode") as String).toInt()
         versionName = property("bouncer.versionName") as String
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                it.systemProperty("roborazzi.test.record", "true")
+                System.getenv("ROBOLECTRIC_REPO")?.let { url -> it.systemProperty("robolectric.dependency.repo.url", url) }
+                (findProperty("screenshots") as String?)?.let { dir -> it.systemProperty("screenshots", dir) }
+            }
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -97,5 +108,14 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play)
     implementation(libs.googleid)
+
+    // Screenshot renders of the real screens with sample data: ./gradlew :manager:testDebugUnitTest
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
     implementation(libs.navigation.compose)
 }

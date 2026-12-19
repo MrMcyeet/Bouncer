@@ -83,7 +83,12 @@ fun RulesTab(ui: DeviceUi, modifier: Modifier) {
                         headlineContent = { Text("Samsung Knox controls are optional") },
                         supportingContent = { Text("They need a Knox license key (More → Samsung Knox). Everything outside the Samsung Knox section works without one.") },
                         leadingContent = { Icon(Icons.Rounded.Lock, null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            supportingColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            leadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        ),
                     )
                 }
             }
@@ -132,7 +137,9 @@ private fun ControlRow(ui: DeviceUi, c: Control) {
         headlineContent = { Text(c.title) },
         supportingContent = {
             Column {
-                Text(c.description)
+                // Descriptions say what locking does, so label the current state to avoid confusion.
+                if (restricted) Text("Locked · " + c.description)
+                else Text("Allowed · When locked: " + c.description)
                 c.warning?.let { Text(it, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall) }
                 failure?.let { Text("Couldn't apply: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
