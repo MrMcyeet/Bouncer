@@ -57,6 +57,14 @@ The phone activates the key itself. The **Settings → Samsung Knox** section th
 - **Settings** tab: switch a category on to let her change it; everything off is locked.
 - **More**: PIN, fingerprint, Knox, parents, restart, update Bouncer, stop managing.
 
+## Notifications without quick settings
+
+Settings → System & security → **Quick settings & normal home screen**. Switch it off and Bouncer becomes her
+home screen: notifications still work, quick settings are hidden, only allowed apps appear, and allowed apps
+can't open apps you haven't allowed (Android's lock task mode). Keep the notification shade switches on when
+you use it. If an allowed app can't open something it needs (a sign-in page, a file picker), allow that app too
+or switch the mode back on.
+
 ## Things to know
 
 - **Fingerprint unlock** on her phone accepts any enrolled finger, including hers. Leave it off unless only

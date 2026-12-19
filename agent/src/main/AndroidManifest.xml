@@ -42,6 +42,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Optional "Bouncer home screen" (lock task mode). Enabled only when a parent turns it on. -->
+        <activity
+            android:name=".HomeActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Bouncer Home"
+            android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted"
+            android:stateNotNeeded="true"
+            android:theme="@style/Theme.Bouncer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Share a Play Store link to Bouncer to ask for an app. -->
         <activity
             android:name=".ShareRequestActivity"

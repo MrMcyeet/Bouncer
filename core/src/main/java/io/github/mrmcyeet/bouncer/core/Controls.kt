@@ -54,6 +54,7 @@ object Controls {
     const val CAMERA = "dpm.camera"
     const val SCREEN_CAPTURE = "dpm.screen_capture"
     const val AUTO_TIME = "dpm.auto_time"
+    const val HOME_MODE = "dpm.home_mode"
 
     val all: List<Control> = listOf(
         // Network
@@ -115,6 +116,9 @@ object Controls {
         ur("no_microphone_toggle", Category.CAMERA, "Microphone privacy toggle", "Can't use the microphone kill switch.", 31),
         ur("no_unmute_microphone", Category.CAMERA, "Microphone", "The microphone stays muted."),
         // System
+        dpm("home_mode", Category.SYSTEM, "Quick settings & normal home screen",
+            "Switch off to use Bouncer's home screen instead: she keeps notifications, but quick settings are hidden, only allowed apps show, and apps can't open apps you haven't allowed.",
+            warning = "If you switch this off, keep the notification shade switches on so she still sees notifications."),
         dpm("status_bar", Category.SYSTEM, "Notification shade", "The status bar can't be pulled down (notifications and quick settings).", warning = "Uses Knox on Samsung phones when Knox is active."),
         ur("no_config_date_time", Category.SYSTEM, "Date & time", "Can't change the date, time or time zone.", 28, def = true),
         dpm("auto_time", Category.SYSTEM, "Force automatic time", "Time always comes from the network.", 30, def = true),
