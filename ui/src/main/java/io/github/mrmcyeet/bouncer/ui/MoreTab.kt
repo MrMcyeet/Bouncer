@@ -53,7 +53,7 @@ import io.github.mrmcyeet.bouncer.core.Codes
 import io.github.mrmcyeet.bouncer.core.CommandType
 import kotlinx.coroutines.launch
 
-const val DEFAULT_AGENT_URL = "https://github.com/MrMcyeet/Bouncer/releases/latest/download/bouncer-agent.apk"
+const val DEFAULT_AGENT_URL = "https://raw.githubusercontent.com/MrMcyeet/Bouncer/dist/bouncer-agent.apk"
 
 @Composable
 private fun Group(content: @Composable () -> Unit) {

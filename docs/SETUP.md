@@ -10,14 +10,14 @@
 5. **Project settings → Your apps → Add app → Android**, twice:
    - `io.github.mrmcyeet.bouncer.agent` → save its `google-services.json` as `agent/google-services.json`
    - `io.github.mrmcyeet.bouncer.manager` → save as `manager/google-services.json`
-6. Build and publish a release (`bouncer-agent.apk` must be attached to the latest GitHub release, because
-   the setup QR code downloads it from there).
+6. Build a release and commit `bouncer-agent.apk` and `bouncer-manager.apk` to the `dist` branch. The setup
+   QR code downloads the agent from there (`bouncer.agentDownloadUrl` in `gradle.properties`).
 
 The free Spark plan is plenty: Bouncer uses Firestore and Authentication only.
 
 ## 2. Your phone(s)
 
-1. Install `bouncer-manager.apk` (allow installs from your browser/files app when asked).
+1. Download [bouncer-manager.apk](https://raw.githubusercontent.com/MrMcyeet/Bouncer/dist/bouncer-manager.apk) and install it (allow installs from your browser/files app when asked).
 2. Open **Bouncer Manager** and create an account with your email.
 3. On a second parent phone, sign in with the same account, or create a separate account and get invited
    (see step 5).
@@ -76,7 +76,7 @@ or switch the mode back on.
 - **In-app web views** (a browser built into another app) can't be blocked by any MDM. Paused browsers can't
   be opened from other apps, though.
 - **Emergency calls** always work; the phone app, Settings and the home screen can never be paused.
-- **Updating Bouncer** on her phone: publish a new release signed with the same key, then use
+- **Updating Bouncer** on her phone: commit a new build signed with the same key (and a higher `bouncer.versionCode`) to the `dist` branch, then use
   **More → Update Bouncer on her phone**.
 - **Removing Bouncer** is only possible through **More → Stop managing this phone** (or a factory reset,
   which itself is blocked by default).
