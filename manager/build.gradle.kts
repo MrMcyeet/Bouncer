@@ -8,7 +8,7 @@ val ks: Properties? = listOfNotNull(rootProject.file("keystore.properties"), Sys
 // Reads google-services.json (not committed) so Firebase can start without the google-services plugin.
 fun firebaseValues(appId: String): Map<String, String> {
     val f = file("google-services.json")
-    if (!f.exists()) return mapOf("projectId" to "", "appId" to "", "apiKey" to "")
+    if (!f.exists()) return mapOf("projectId" to "", "appId" to "", "apiKey" to "", "webClientId" to "")
     @Suppress("UNCHECKED_CAST")
     val json = JsonSlurper().parse(f) as Map<String, Any?>
     val projectId = (json["project_info"] as Map<*, *>)["project_id"] as String
@@ -18,7 +18,11 @@ fun firebaseValues(appId: String): Map<String, String> {
     } ?: clients.first()) as Map<*, *>
     val mobileAppId = (client["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String
     val apiKey = ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String
-    return mapOf("projectId" to projectId, "appId" to mobileAppId, "apiKey" to apiKey)
+    // The "web" OAuth client (type 3) appears once Google sign-in is enabled in Firebase.
+    val oauth = (client["oauth_client"] as? List<*>).orEmpty() +
+        (((client["services"] as? Map<*, *>)?.get("appinvite_service") as? Map<*, *>)?.get("other_platform_oauth_client") as? List<*>).orEmpty()
+    val webClientId = oauth.map { it as Map<*, *> }.firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }?.get("client_id") as? String ?: ""
+    return mapOf("projectId" to projectId, "appId" to mobileAppId, "apiKey" to apiKey, "webClientId" to webClientId)
 }
 
 plugins {
@@ -73,6 +77,7 @@ android.defaultConfig {
     buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${fb["projectId"]}\"")
     buildConfigField("String", "FIREBASE_APP_ID", "\"${fb["appId"]}\"")
     buildConfigField("String", "FIREBASE_API_KEY", "\"${fb["apiKey"]}\"")
+    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${fb["webClientId"]}\"")
     buildConfigField("String", "AGENT_CHECKSUM", "\"${property("bouncer.agentSignatureChecksum")}\"")
     buildConfigField("String", "AGENT_DOWNLOAD_URL", "\"${property("bouncer.agentDownloadUrl")}\"")
 }
@@ -89,5 +94,8 @@ kotlin {
 dependencies {
     implementation(project(":ui"))
     implementation(libs.code.scanner)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play)
+    implementation(libs.googleid)
     implementation(libs.navigation.compose)
 }

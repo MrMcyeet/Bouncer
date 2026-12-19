@@ -4,6 +4,9 @@
 
 1. Open <https://console.firebase.google.com> and create a project (Analytics off).
 2. **Build → Authentication → Get started.** Enable **Email/Password** and **Anonymous**.
+   For the **Sign in with Google** button, also enable **Google**, and add the signing certificate's SHA-1 and
+   SHA-256 fingerprints to the manager app under Project settings (do this before downloading its
+   `google-services.json`).
 3. **Build → Firestore Database → Create database.** Pick a location near you, start in **production mode**.
 4. **Firestore → Rules.** Replace everything with the contents of [`firebase/firestore.rules`](../firebase/firestore.rules)
    and click **Publish**.
@@ -18,7 +21,7 @@ The free Spark plan is plenty: Bouncer uses Firestore and Authentication only.
 ## 2. Your phone(s)
 
 1. Download [bouncer-manager.apk](https://raw.githubusercontent.com/MrMcyeet/Bouncer/dist/bouncer-manager.apk) and install it (allow installs from your browser/files app when asked).
-2. Open **Bouncer Manager** and create an account with your email.
+2. Open **Bouncer Manager** and sign in with Google (or use email and password).
 3. On a second parent phone, sign in with the same account, or create a separate account and get invited
    (see step 5).
 
