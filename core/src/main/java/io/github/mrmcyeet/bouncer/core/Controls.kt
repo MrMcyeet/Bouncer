@@ -93,7 +93,7 @@ object Controls {
         ur("no_install_unknown_sources_globally", Category.APPS, "Sideloading", "Can't install apps from outside the Play Store.", 29, def = true),
         ur("no_install_unknown_sources", Category.APPS, "Unknown sources setting", "Can't allow apps to install other apps.", def = true),
         ur("no_uninstall_apps", Category.APPS, "Uninstalling apps", "Can't uninstall apps."),
-        ur("no_control_apps", Category.APPS, "Force stop / clear data", "Can't force stop apps or clear their data.", def = true),
+        ur("no_control_apps", Category.APPS, "Disable, force stop, clear data", "Can't disable or force stop apps, or clear their data, from Android's settings.", def = true),
         ur("no_config_default_apps", Category.APPS, "Default apps", "Can't change the default browser, launcher or other default apps.", 34),
         ur("no_grant_admin", Category.APPS, "Device admin apps", "Can't make another app a device admin.", 34, def = true),
         ur("no_install_apps", Category.APPS, "All installs", "Blocks every install, including from the Play Store.", warning = "This also blocks Play Store updates. Leave it off: Bouncer already pauses new apps until you approve them."),
