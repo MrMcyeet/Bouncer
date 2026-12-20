@@ -46,13 +46,48 @@ class Enforcer(private val ctx: Context) {
         val supported = supported().toSet()
         for (c in Controls.all) {
             if (c.key !in supported) continue
-            val on = policy.controls[c.key] == true
+            // A forced DNS or VPN is pointless if she can change it, so those locks follow automatically.
+            val on = policy.controls[c.key] == true ||
+                (c.key == Controls.LOCK_PRIVATE_DNS && policy.dnsHost.isNotBlank()) ||
+                (c.key == Controls.LOCK_VPN && policy.vpnPackage.isNotBlank())
             val err = try { applyControl(c, on) } catch (e: Throwable) { e.message ?: e.javaClass.simpleName }
             if (err != null) failures[c.key] = err
         }
         failures += applyApps(policy)
+        applyDns(policy.dnsHost)?.let { failures[Controls.FAIL_DNS] = it }
+        applyVpn(policy.vpnPackage, policy.vpnLockdown)?.let { failures[Controls.FAIL_VPN] = it }
         return failures
     }
+
+    private val netPrefs by lazy { ctx.getSharedPreferences("net", Context.MODE_PRIVATE) }
+
+    /** Forces Private DNS to [host], or hands control back when it's blank. Must not run on the main thread. */
+    private fun applyDns(host: String): String? = try {
+        val applied = netPrefs.getString("dns", "") ?: ""
+        when {
+            host == applied && (host.isBlank() || dpm.getGlobalPrivateDnsHost(admin) == host) -> null
+            host.isBlank() -> { dpm.setGlobalPrivateDnsModeOpportunistic(admin); netPrefs.edit().putString("dns", "").apply(); null }
+            else -> when (dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)) {
+                DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR -> { netPrefs.edit().putString("dns", host).apply(); null }
+                DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING -> "$host didn't answer as a DNS server. Check the name, or the phone may be offline. Bouncer will retry."
+                else -> "Android couldn't set the DNS server"
+            }
+        }
+    } catch (e: Throwable) { Log.w("Enforcer", "dns", e); e.message ?: "Couldn't set DNS" }
+
+    /** Keeps [pkg] connected as a VPN. Bouncer itself is exempt from lockdown so it can always sync. */
+    private fun applyVpn(pkg: String, lockdown: Boolean): String? = try {
+        val current = dpm.getAlwaysOnVpnPackage(admin).orEmpty()
+        when {
+            pkg.isBlank() -> { if (current.isNotEmpty()) dpm.setAlwaysOnVpnPackage(admin, null, false); null }
+            current == pkg && dpm.isAlwaysOnVpnLockdownEnabled(admin) == lockdown -> null
+            else -> { dpm.setAlwaysOnVpnPackage(admin, pkg, lockdown, setOf(ctx.packageName, "com.google.android.gms")); null }
+        }
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        "The VPN app isn't installed on the phone"
+    } catch (_: UnsupportedOperationException) {
+        "That app doesn't support always-on VPN"
+    } catch (e: Throwable) { Log.w("Enforcer", "vpn", e); e.message ?: "Couldn't set the VPN" }
 
     private fun applyControl(c: Control, on: Boolean): String? = when (c.kind) {
         ControlKind.USER_RESTRICTION -> {
@@ -72,8 +107,10 @@ class Enforcer(private val ctx: Context) {
     private fun applyApps(policy: Policy): Map<String, String> {
         val launchable = scanner.launchable()
         val essential = scanner.essential()
-        val blocked = launchable.filter { it !in essential && policy.apps[it] != AppState.ALLOWED }
-        val allowed = launchable.filter { it in essential || policy.apps[it] == AppState.ALLOWED }
+        // The always-on VPN app has to be able to run, whatever the app list says.
+        val vpn = policy.vpnPackage
+        val blocked = launchable.filter { it !in essential && it != vpn && policy.apps[it] != AppState.ALLOWED }
+        val allowed = launchable.filter { it in essential || it == vpn || policy.apps[it] == AppState.ALLOWED }
         val failures = mutableMapOf<String, String>()
         try {
             val toSuspend = blocked.filter { !isSuspended(it) }
@@ -128,6 +165,8 @@ class Enforcer(private val ctx: Context) {
 
     /** Undoes everything. Used right before leaving management. */
     fun releaseAll() {
+        runCatching { applyDns("") }
+        runCatching { applyVpn("", false) }
         runCatching { applyHomeMode(false, emptySet()) }
         for (c in Controls.all) runCatching { applyControl(c, false) }
         runCatching {

@@ -65,6 +65,7 @@ fun RulesTab(ui: DeviceUi, modifier: Modifier) {
     val shown = Controls.all.filter { it.key in ui.supported }
     val byCat = shown.groupBy { it.category }
     LazyColumn(modifier.fillMaxWidth()) {
+        item { WebFilterCard(ui) }
         item {
             Text(
                 "Switch something on to let her change it. Everything switched off is locked.",
@@ -109,7 +110,9 @@ private fun CategoryCard(ui: DeviceUi, cat: Category, controls: List<Control>) {
 
 @Composable
 private fun ControlRow(ui: DeviceUi, c: Control) {
-    val restricted = ui.policy.controls[c.key] == true
+    // These two lock themselves while a forced DNS or VPN is set.
+    val forced = (c.key == Controls.LOCK_PRIVATE_DNS && ui.policy.dnsHost.isNotBlank()) || (c.key == Controls.LOCK_VPN && ui.policy.vpnPackage.isNotBlank())
+    val restricted = forced || ui.policy.controls[c.key] == true
     val failure = ui.device.status.failures[c.key]
     ListItem(
         headlineContent = { Text(c.title) },
@@ -125,6 +128,7 @@ private fun ControlRow(ui: DeviceUi, c: Control) {
         trailingContent = {
             Switch(
                 checked = !restricted,
+                enabled = !forced,
                 onCheckedChange = { allow -> ui.act { ui.repo.setControl(c.key, !allow) } },
             )
         },

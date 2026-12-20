@@ -58,8 +58,15 @@ class AppScanner(private val ctx: Context) {
             versionName = pi.versionName ?: "",
             installedAt = pi.firstInstallTime,
             essential = essential,
+            vpn = pkg in vpnApps(),
         )
     } catch (_: PackageManager.NameNotFoundException) { null }
+
+    /** Apps that declare a VPN service. */
+    fun vpnApps(): Set<String> = runCatching {
+        pm.queryIntentServices(Intent("android.net.VpnService"), PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong()))
+            .map { it.serviceInfo.packageName }.toSet()
+    }.getOrDefault(emptySet())
 
     fun isInstalled(pkg: String): Boolean = try {
         pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)); true

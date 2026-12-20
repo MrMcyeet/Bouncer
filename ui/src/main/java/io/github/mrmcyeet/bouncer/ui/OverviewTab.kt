@@ -114,7 +114,7 @@ fun OverviewTab(ui: DeviceUi, modifier: Modifier) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.WarningAmber, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(Controls.byKey[key]?.title ?: key, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(Controls.byKey[key]?.title ?: when (key) { Controls.FAIL_DNS -> "Forced DNS"; Controls.FAIL_VPN -> "Always-on VPN"; else -> key }, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }

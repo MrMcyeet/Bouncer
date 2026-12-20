@@ -45,6 +45,11 @@ object Controls {
     const val SCREEN_CAPTURE = "dpm.screen_capture"
     const val AUTO_TIME = "dpm.auto_time"
     const val HOME_MODE = "dpm.home_mode"
+    const val LOCK_PRIVATE_DNS = "no_config_private_dns"
+    const val LOCK_VPN = "no_config_vpn"
+    /** Keys used in DeviceStatus.failures for the web filter. */
+    const val FAIL_DNS = "dns"
+    const val FAIL_VPN = "vpn"
 
     val all: List<Control> = listOf(
         // Network

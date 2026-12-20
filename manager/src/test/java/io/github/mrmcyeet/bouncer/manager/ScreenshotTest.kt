@@ -69,7 +69,7 @@ class ScreenshotTest {
             "com.sample.homework" to AppState.ALLOWED, "com.sample.maps" to AppState.ALLOWED, "com.sample.browser" to AppState.BLOCKED,
             "com.sample.videos" to AppState.BLOCKED,
         ),
-        pinHash = "set", pinSalt = "set",
+        pinHash = "set", pinSalt = "set", dnsHost = "family.adguard-dns.com",
     )
     private val inventory = Inventory(
         apps = mapOf(
@@ -78,6 +78,7 @@ class ScreenshotTest {
             "com.sample.maps" to AppInfo("Maps", system = false), "com.sample.browser" to AppInfo("Web Browser", system = false),
             "com.sample.videos" to AppInfo("Video Shorts", system = false), "com.sample.game" to AppInfo("Block Builder Game", system = false),
             "com.sample.phone" to AppInfo("Phone", system = true, essential = true),
+            "com.sample.filter" to AppInfo("Filter VPN", system = false, vpn = true),
         ),
     )
     private val requests = listOf(
@@ -117,6 +118,11 @@ class ScreenshotTest {
     @Test fun appDetails() = deviceTab("9-app-details", 1) { rule.onNodeWithText("Music").performClick() }
     @Test fun findPhone() = deviceTab("10-find-phone", 0) { rule.onNodeWithText("Find phone", substring = true).performClick() }
     @Test fun wifiRow() = deviceTab("11-more-wifi", 3) { rule.onNodeWithText("Add a Wi‑Fi network").performScrollTo() }
+    @Test fun dnsDialog() = deviceTab("12-forced-dns", 2) { rule.onNodeWithText("Forced DNS").performClick() }
+    @Test fun vpnDialog() = deviceTab("13-always-on-vpn", 2) {
+        rule.onNodeWithText("Always-on VPN").performClick()
+        rule.onNodeWithText("Filter VPN").performClick()
+    }
     @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
     @Test fun more() = deviceTab("7-more", 3)
     @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)

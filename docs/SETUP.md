@@ -56,6 +56,10 @@ The phone appears in Bouncer Manager within a minute, already linked to your acc
   app, and can make the phone ring at full volume, flash its flashlight and vibrate for 2 minutes. The phone
   records its location at each check-in (about every 15 minutes) when location is switched on.
 - **Add a Wi‑Fi network** (More): saves a network on her phone without showing her the password.
+- **Web filter** (top of Settings): **Forced DNS** locks the phone to a filtering DNS service (presets for
+  AdGuard, Cloudflare for Families and CleanBrowsing, or any Private DNS host). **Always-on VPN** keeps a VPN
+  or filter app such as AdGuard connected, optionally blocking all internet when it isn't. Both lock the
+  matching settings automatically. Use one or the other unless you know the VPN app works with Private DNS.
 - **More**: PIN, fingerprint, parents, restart, update Bouncer, stop managing.
 
 ## Notifications without quick settings

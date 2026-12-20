@@ -18,6 +18,12 @@ data class Policy(
     val controls: Map<String, Boolean> = emptyMap(),
     /** Package name -> [AppState]. */
     val apps: Map<String, String> = emptyMap(),
+    /** Private DNS host the whole phone is forced to use. Empty = not forced. */
+    val dnsHost: String = "",
+    /** Package of the VPN app kept always on. Empty = none. */
+    val vpnPackage: String = "",
+    /** Block all internet whenever that VPN isn't connected. */
+    val vpnLockdown: Boolean = true,
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
     /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */
@@ -82,6 +88,8 @@ data class AppInfo(
     val system: Boolean = false,
     val versionName: String = "",
     val installedAt: Long = 0,
+    /** The app can act as a VPN (so it can be chosen as the always-on VPN). */
+    val vpn: Boolean = false,
     /** Bouncer never suspends these (launcher, dialer, Bouncer itself...). */
     val essential: Boolean = false,
 )
