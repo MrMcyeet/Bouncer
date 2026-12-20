@@ -240,7 +240,9 @@ object Agent {
         val essential = scanner.essential()
         // Disabled apps no longer show up as openable, but the parents still need to see them to switch them back on.
         val disabled = _policy.value?.apps?.filterValues { it == AppState.DISABLED }?.keys.orEmpty()
-        val apps: Map<String, AppInfo> = (scanner.launchable() + disabled).mapNotNull { pkg -> scanner.info(pkg, pkg in essential)?.let { pkg to it } }.toMap()
+        // Removed built-in apps the parents know about stay listed too, so they can be restored.
+        val removed = (_policy.value?.apps?.keys.orEmpty() + prefs.getStringSet("removed", emptySet())!!).filter { scanner.isRemovedSystem(it) }
+        val apps: Map<String, AppInfo> = (scanner.launchable() + disabled + removed).mapNotNull { pkg -> scanner.info(pkg, pkg in essential)?.let { pkg to it } }.toMap()
         val hash = MessageDigest.getInstance("SHA-256").digest(apps.toSortedMap().toString().toByteArray()).joinToString("") { "%02x".format(it) }
         if (hash != prefs.getString("inventoryHash", null)) {
             runCatching {
@@ -292,14 +294,21 @@ object Agent {
                     val pkg = c.arg
                     when {
                         pkg == ctx.packageName -> finish(repo, id, false, "Bouncer can't uninstall itself. Use Stop managing this phone.")
-                        !scanner.isInstalled(pkg) -> finish(repo, id, true, "Already not installed")
-                        scanner.isSystem(pkg) -> finish(repo, id, false, "Built-in apps can't be uninstalled. Block it instead.")
+                        !scanner.isInstalled(pkg) -> { prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply(); refreshInventory(repo); finish(repo, id, true, "Already not installed") }
+                        pkg in scanner.essential() -> finish(repo, id, false, "The phone needs this app, so Bouncer won't remove it.")
                         else -> {
                             val label = scanner.info(pkg, false)?.label ?: pkg
+                            // Remembered so a removed built-in app stays listed and can be restored.
+                            if (scanner.isSystem(pkg)) prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply()
                             repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Uninstalling $label")).await()
                             Updater.uninstall(ctx, pkg, label, id)
                         }
                     }
+                }
+                CommandType.RESTORE_APP -> {
+                    enforcer.restoreSystemApp(c.arg)
+                    if (scanner.isRemovedSystem(c.arg)) finish(repo, id, false, "Android wouldn't restore it")
+                    else { finish(repo, id, true, "Restored " + (scanner.info(c.arg, false)?.label ?: c.arg)); onPackagesChanged() }
                 }
                 CommandType.LOCATE -> finish(repo, id, true, if (reportLocation(repo, forceOn = true)) "Location updated" else "Couldn't get a location")
                 CommandType.FIND -> {

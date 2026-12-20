@@ -47,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mrmcyeet.bouncer.core.AppState
 
-private data class Item(val pkg: String, val label: String, val system: Boolean, val essential: Boolean, val installed: Boolean, val state: String, val version: String = "")
+private data class Item(val pkg: String, val label: String, val system: Boolean, val essential: Boolean, val installed: Boolean, val state: String, val version: String = "", val removed: Boolean = false)
 
 private enum class Filter(val label: String) { ALL("All"), ALLOWED("Allowed"), BLOCKED("Blocked"), PENDING("Waiting") }
 
@@ -61,7 +61,7 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
     var job by remember { mutableStateOf<InstallJob?>(null) }
 
     val installed = ui.inventory.apps.map { (pkg, a) ->
-        Item(pkg, a.label.ifBlank { pkg }, a.system, a.essential, true, if (a.essential) AppState.ALLOWED else ui.policy.apps[pkg] ?: AppState.PENDING, a.versionName)
+        Item(pkg, a.label.ifBlank { pkg }, a.system, a.essential, !a.removed, if (a.essential) AppState.ALLOWED else ui.policy.apps[pkg] ?: AppState.PENDING, a.versionName, a.removed)
     }
     // Apps she asked for that aren't installed yet.
     val asked = ui.requests.filter { it.packageName !in ui.inventory.apps }.map {
@@ -72,7 +72,7 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
         Item(it, it, true, false, false, AppState.DISABLED)
     }
     val rows = (installed + asked + gone)
-        .filter { showSystem || !it.system || it.state == AppState.PENDING }
+        .filter { showSystem || !it.system || (it.state == AppState.PENDING && !it.removed) }
         .filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
         .filter {
             when (filter) {
@@ -170,15 +170,16 @@ private fun AppDetailsDialog(ui: DeviceUi, r: Item, onDismiss: () -> Unit) {
                 if (r.version.isNotBlank()) Text("Version ${r.version}", style = MaterialTheme.typography.bodySmall)
                 Text(
                     when {
+                        r.removed -> "This built-in app has been removed from the phone. Restore brings it back."
                         !r.installed -> "Not installed on the phone."
                         r.essential -> "The phone needs this app, so it can't be blocked or uninstalled."
                         disabled -> "This app is disabled: it's hidden from the phone and can't run. Enabling it brings it back as an allowed app."
-                        r.system -> "This app is built into the phone, so it can't be uninstalled. Disabling it hides it and stops it running, like the Disable button in Android's settings."
+                        r.system -> "This app is built into the phone. Disable hides it and stops it running. Remove from phone goes further and takes it off entirely, like a debloat tool; Android may refuse for some apps, and you can restore it from here later."
                         else -> "Uninstalling removes the app and its data from the phone right away, without asking her."
                     },
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                if (disabled || canDisable) FilledTonalButton(
+                if ((disabled && !r.removed) || canDisable) FilledTonalButton(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     onClick = {
                         // setAppStates (not setAppState): this is a parent's choice, not an answer to a request of hers.
@@ -187,6 +188,15 @@ private fun AppDetailsDialog(ui: DeviceUi, r: Item, onDismiss: () -> Unit) {
                         onDismiss()
                     },
                 ) { Text(if (disabled) "Enable" else "Disable") }
+                if (r.removed) FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    onClick = { ui.act("Restoring ${r.label}…") { ui.repo.sendCommand(CommandType.RESTORE_APP, r.pkg) }; onDismiss() },
+                ) { Text("Restore") }
+                if (canDisable) TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    onClick = { ui.act("Removing ${r.label}… See More → Recent actions for the result.") { ui.repo.sendCommand(CommandType.UNINSTALL_APP, r.pkg) }; onDismiss() },
+                ) { Text("Remove from phone") }
             }
         },
         confirmButton = {
@@ -211,6 +221,7 @@ private fun AppRow(ui: DeviceUi, r: Item, onClick: () -> Unit) {
             Text(
                 when {
                     r.essential -> "Always allowed (needed by the phone)"
+                    r.removed -> "Removed from the phone · tap to restore"
                     !r.installed && r.state == AppState.DISABLED -> "Disabled · no longer on the phone"
                     !r.installed -> "Not installed yet"
                     r.state == AppState.PENDING -> "Waiting for approval"
@@ -221,7 +232,7 @@ private fun AppRow(ui: DeviceUi, r: Item, onClick: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!r.essential) {
+        if (!r.essential && !r.removed) {
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                 ToggleButton(
                     checked = r.state == AppState.BLOCKED,

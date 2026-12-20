@@ -97,6 +97,8 @@ data class AppInfo(
     val vpn: Boolean = false,
     /** Bouncer never suspends these (launcher, dialer, Bouncer itself...). */
     val essential: Boolean = false,
+    /** A built-in app that has been removed for this user (by Bouncer or a debloat tool). It can be restored. */
+    val removed: Boolean = false,
 )
 
 /** devices/{id}/inventory/apps */
@@ -124,6 +126,8 @@ object CommandType {
     const val SYNC = "sync"
     const val UPDATE_AGENT = "update_agent"
     const val UNINSTALL_APP = "uninstall_app"
+    /** arg = package of a removed built-in app to bring back. */
+    const val RESTORE_APP = "restore_app"
     /** Refresh the phone's location now. */
     const val LOCATE = "locate"
     /** arg = any of "ring", "flash", "vibrate", comma separated. Also refreshes the location. */

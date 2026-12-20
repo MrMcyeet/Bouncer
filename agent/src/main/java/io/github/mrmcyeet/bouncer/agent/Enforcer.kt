@@ -198,6 +198,12 @@ class Enforcer(private val ctx: Context) {
         }
     }
 
+    /** Brings back a built-in app that was removed for this user. */
+    fun restoreSystemApp(pkg: String) {
+        runCatching { dpm.enableSystemApp(admin, pkg) }
+        if (scanner.isRemovedSystem(pkg)) dpm.installExistingPackage(admin, pkg)
+    }
+
     fun lockNow() = dpm.lockNow()
     fun reboot() = dpm.reboot(admin)
 
