@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -55,7 +56,8 @@ class ScreenshotTest {
         agentVersion = "0.1.1", deviceUid = "phone1", managerUids = listOf("parent1", "parent2"),
         managerEmails = mapOf("parent1" to "parent@example.com", "parent2" to "other.parent@example.com"),
         capabilities = Capabilities(controls = Controls.all.map { it.key }, canDisableStatusBar = true),
-        status = DeviceStatus(lastSeen = ago(4), appliedAt = ago(4), isDeviceOwner = true, batteryPercent = 72, pendingCount = 2),
+        status = DeviceStatus(lastSeen = ago(4), appliedAt = ago(4), isDeviceOwner = true, batteryPercent = 72, pendingCount = 2,
+            location = io.github.mrmcyeet.bouncer.core.LocationFix(41.8789, -87.6359, 18f, ago(4))),
     )
     private val policy = Policy(
         controls = Controls.defaults() + mapOf(
@@ -113,6 +115,8 @@ class ScreenshotTest {
     @Test fun overview() = deviceTab("4-overview", 0)
     @Test fun apps() = deviceTab("5-apps", 1)
     @Test fun appDetails() = deviceTab("9-app-details", 1) { rule.onNodeWithText("Music").performClick() }
+    @Test fun findPhone() = deviceTab("10-find-phone", 0) { rule.onNodeWithText("Find phone", substring = true).performClick() }
+    @Test fun wifiRow() = deviceTab("11-more-wifi", 3) { rule.onNodeWithText("Add a Wi‑Fi network").performScrollTo() }
     @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
     @Test fun more() = deviceTab("7-more", 3)
     @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)

@@ -48,6 +48,7 @@ object Agent {
     private val prefs: SharedPreferences by lazy { ctx.getSharedPreferences("agent", Context.MODE_PRIVATE) }
     private val enforcer by lazy { Enforcer(ctx) }
     private val scanner by lazy { AppScanner(ctx) }
+    private val finder by lazy { Finder(ctx) }
     private val applyMutex = Mutex()
     private val listeners = mutableListOf<ListenerRegistration>()
     private val handledCommands = mutableSetOf<String>()
@@ -96,6 +97,7 @@ object Agent {
         val auth = BouncerFirebase.auth
         val uid = auth.currentUser?.uid ?: auth.signInAnonymously().await().user!!.uid
         val repo = DeviceRepository(uid, { uid })
+        if (enforcer.isOwner) finder.grantSelfPermissions()
         ensureDeviceDoc(uid, repo)
         _deviceId.value = uid
         listen(repo)
@@ -118,7 +120,7 @@ object Agent {
             "capabilities" to capabilities(),
         )
         if (existing.exists()) {
-            repo.deviceRef.update(common + mapOf("status.isDeviceOwner" to enforcer.isOwner)).await()
+            repo.deviceRef.update(common + mapOf("status.isDeviceOwner" to enforcer.isOwner, "status.alarmOn" to false)).await()
             return
         }
         // First start: link to the parent who made the setup QR code, if there was one.
@@ -293,6 +295,23 @@ object Agent {
                         }
                     }
                 }
+                CommandType.LOCATE -> finish(repo, id, true, if (reportLocation(repo, forceOn = true)) "Location updated" else "Couldn't get a location")
+                CommandType.FIND -> {
+                    val what = c.arg.split(',').map { it.trim() }.toSet()
+                    val notes = finder.startAlarm("ring" in what, "flash" in what, "vibrate" in what) {
+                        repo.deviceRef.update("status.alarmOn", false)
+                    }
+                    repo.deviceRef.update("status.alarmOn", true)
+                    finish(repo, id, true, if (notes.isEmpty()) "Alarm started" else "Alarm started, but " + notes.joinToString(", "))
+                    reportLocation(repo, forceOn = true)
+                }
+                CommandType.STOP_FIND -> { finder.stopAlarm(); finish(repo, id, true, "Alarm stopped") }
+                CommandType.ADD_WIFI -> {
+                    // Don't leave the password sitting in the command.
+                    val ssid = runCatching { org.json.JSONObject(c.arg).optString("ssid") }.getOrDefault("")
+                    repo.commandsRef.document(id).update("arg", ssid)
+                    finish(repo, id, true, "Saved Wi‑Fi network " + WifiSetup.add(ctx, c.arg))
+                }
                 CommandType.INSTALL_APK -> {
                     repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Downloading")).await()
                     val (pkg, label) = Updater.installFromUrl(ctx, c.arg, id)
@@ -315,12 +334,28 @@ object Agent {
         }
     }
 
+    /** Uploads where the phone is. Returns false when no position was available. */
+    private suspend fun reportLocation(repo: DeviceRepository, forceOn: Boolean): Boolean {
+        val loc = runCatching { finder.locate(forceOn) }.getOrNull() ?: return false
+        runCatching {
+            repo.deviceRef.update(mapOf(
+                "status.location" to mapOf(
+                    "lat" to loc.latitude, "lng" to loc.longitude, "accuracyMeters" to loc.accuracy,
+                    "at" to com.google.firebase.Timestamp(java.util.Date(loc.time)),
+                ),
+                "status.lastSeen" to FieldValue.serverTimestamp(),
+            ))
+        }
+        return true
+    }
+
     private suspend fun heartbeatLoop(repo: DeviceRepository) {
         while (scope.isActive) {
             val battery = ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             runCatching {
                 repo.deviceRef.update(mapOf("status.lastSeen" to FieldValue.serverTimestamp(), "status.batteryPercent" to battery)).await()
             }
+            reportLocation(repo, forceOn = false)
             delay(15 * 60_000L)
             refreshInventory(repo)
         }

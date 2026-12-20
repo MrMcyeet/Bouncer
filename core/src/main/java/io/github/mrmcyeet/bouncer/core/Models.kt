@@ -63,6 +63,17 @@ data class DeviceStatus(
     val failures: Map<String, String> = emptyMap(),
     val batteryPercent: Int = -1,
     val pendingCount: Int = 0,
+    /** Where the phone was the last time it could tell. */
+    val location: LocationFix? = null,
+    /** True while the find-my-phone alarm is going. */
+    val alarmOn: Boolean = false,
+)
+
+data class LocationFix(
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
+    val accuracyMeters: Float = 0f,
+    val at: Timestamp? = null,
 )
 
 /** One installed app as reported by the phone. */
@@ -100,6 +111,13 @@ object CommandType {
     const val SYNC = "sync"
     const val UPDATE_AGENT = "update_agent"
     const val UNINSTALL_APP = "uninstall_app"
+    /** Refresh the phone's location now. */
+    const val LOCATE = "locate"
+    /** arg = any of "ring", "flash", "vibrate", comma separated. Also refreshes the location. */
+    const val FIND = "find"
+    const val STOP_FIND = "stop_find"
+    /** arg = {"ssid","password","hidden"}. The phone erases the password from the command once used. */
+    const val ADD_WIFI = "add_wifi"
     /** arg = https link to an APK file. */
     const val INSTALL_APK = "install_apk"
     const val REMOVE_MANAGEMENT = "remove_management"

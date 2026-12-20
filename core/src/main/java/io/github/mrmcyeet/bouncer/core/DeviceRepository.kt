@@ -86,6 +86,11 @@ class DeviceRepository(
         )).await()
     }
 
+    suspend fun addWifi(ssid: String, password: String, hidden: Boolean) = sendCommand(
+        CommandType.ADD_WIFI,
+        org.json.JSONObject().put("ssid", ssid).put("password", password).put("hidden", hidden).toString(),
+    )
+
     /** Asks for an app from the phone (her side). */
     suspend fun requestApp(pkg: String, label: String, source: String, note: String = "") {
         requestsRef.document(pkg).set(mapOf(

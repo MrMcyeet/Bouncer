@@ -15,6 +15,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -40,6 +45,8 @@ import io.github.mrmcyeet.bouncer.core.Controls
 @Composable
 fun OverviewTab(ui: DeviceUi, modifier: Modifier) {
     val pending = ui.requests.filter { it.status == AppState.PENDING }
+    var finding by remember { mutableStateOf(false) }
+    if (finding) FindDialog(ui) { finding = false }
     LazyColumn(modifier.fillMaxWidth()) {
         item { StatusCard(ui) }
         item {
@@ -52,6 +59,21 @@ fun OverviewTab(ui: DeviceUi, modifier: Modifier) {
                 FilledTonalButton(onClick = { ui.act("Asked the phone to sync") { ui.repo.sendCommand(CommandType.SYNC) } }, Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Sync, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(8.dp)); Text("Sync now")
                 }
+            }
+        }
+        if (!ui.local) item {
+            val fix = ui.device.status.location
+            Button(
+                onClick = { finding = true },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = if (ui.device.status.alarmOn) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError) else ButtonDefaults.buttonColors(),
+            ) {
+                Icon(Icons.Rounded.MyLocation, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(8.dp))
+                Text(when {
+                    ui.device.status.alarmOn -> "Alarm is going · tap to stop"
+                    fix == null -> "Find phone"
+                    else -> "Find phone · located ${relativeTime(fix.at)}"
+                })
             }
         }
         item { SectionTitle("App requests") }

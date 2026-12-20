@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.AlertDialog
@@ -131,6 +132,12 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
         SectionTitle("Phone actions")
         Group {
             ListItem(
+                headlineContent = { Text("Add a Wi‑Fi network") },
+                supportingContent = { Text("Saves a network on the phone without her seeing the password. Works even when Wi‑Fi settings are locked.") },
+                leadingContent = { Icon(Icons.Rounded.Wifi, null) },
+                modifier = Modifier.clickableItem { dialog = "wifi" }, colors = clear,
+            )
+            ListItem(
                 headlineContent = { Text("Restart phone") }, leadingContent = { Icon(Icons.Rounded.RestartAlt, null) },
                 modifier = Modifier.clickableItem { dialog = "reboot" }, colors = clear,
             )
@@ -155,6 +162,7 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
         "rename" -> TextDialog("Rename phone", "Name", ui.device.name, onDismiss = { dialog = null }) { ui.act("Renamed") { ui.repo.rename(it) } }
         "pin" -> PinDialog(onDismiss = { dialog = null }) { ui.act("PIN updated") { ui.repo.setPin(it) } }
         "invite" -> InviteDialog(ui, onDismiss = { dialog = null })
+        "wifi" -> WifiDialog(ui, onDismiss = { dialog = null })
         "reboot" -> ConfirmDialog("Restart her phone?", "It will restart right away.", "Restart", onDismiss = { dialog = null }) {
             ui.act("Restarting…") { ui.repo.sendCommand(CommandType.REBOOT) }
         }
@@ -221,6 +229,39 @@ private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
             }
         },
         confirmButton = { Button(onClick = { onSave(a); onDismiss() }, enabled = ok) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun WifiDialog(ui: DeviceUi, onDismiss: () -> Unit) {
+    var ssid by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var hidden by remember { mutableStateOf(false) }
+    val ok = ssid.isNotBlank() && (password.isEmpty() || password.length in 8..63)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Wifi, null) },
+        title = { Text("Add a Wi‑Fi network") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(ssid, { ssid = it }, label = { Text("Network name") }, singleLine = true)
+                OutlinedTextField(
+                    password, { password = it }, label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = password.isNotEmpty() && password.length < 8,
+                    supportingText = { Text("Leave empty for an open network") },
+                )
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("Hidden network", Modifier.weight(1f))
+                    Switch(hidden, { hidden = it })
+                }
+                Text("The phone joins it the next time it's in range. The password is erased from Bouncer once the phone has saved it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            Button(enabled = ok, onClick = { ui.act("Sent to the phone") { ui.repo.addWifi(ssid.trim(), password, hidden) }; onDismiss() }) { Text("Add") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
