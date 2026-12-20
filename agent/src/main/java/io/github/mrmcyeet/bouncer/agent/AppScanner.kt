@@ -50,7 +50,8 @@ class AppScanner(private val ctx: Context) {
     fun defaultSms(): String? = runCatching { Telephony.Sms.getDefaultSmsPackage(ctx) }.getOrNull()
 
     fun info(pkg: String, essential: Boolean): AppInfo? = try {
-        val pi = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+        // Also finds apps Bouncer has disabled (Android treats those like uninstalled ones).
+        val pi = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong()))
         val ai = pi.applicationInfo ?: return null
         AppInfo(
             label = pm.getApplicationLabel(ai).toString(),
@@ -68,8 +69,8 @@ class AppScanner(private val ctx: Context) {
             .map { it.serviceInfo.packageName }.toSet()
     }.getOrDefault(emptySet())
 
-    fun isInstalled(pkg: String): Boolean = try {
-        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)); true
+    fun isInstalled(pkg: String, includeDisabled: Boolean = false): Boolean = try {
+        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(if (includeDisabled) PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong() else 0)); true
     } catch (_: PackageManager.NameNotFoundException) { false }
 
     fun isSystem(pkg: String): Boolean = try {

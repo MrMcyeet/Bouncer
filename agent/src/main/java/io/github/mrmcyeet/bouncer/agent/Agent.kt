@@ -238,7 +238,9 @@ object Agent {
 
     private suspend fun refreshInventory(repo: DeviceRepository) {
         val essential = scanner.essential()
-        val apps: Map<String, AppInfo> = scanner.launchable().mapNotNull { pkg -> scanner.info(pkg, pkg in essential)?.let { pkg to it } }.toMap()
+        // Disabled apps no longer show up as openable, but the parents still need to see them to switch them back on.
+        val disabled = _policy.value?.apps?.filterValues { it == AppState.DISABLED }?.keys.orEmpty()
+        val apps: Map<String, AppInfo> = (scanner.launchable() + disabled).mapNotNull { pkg -> scanner.info(pkg, pkg in essential)?.let { pkg to it } }.toMap()
         val hash = MessageDigest.getInstance("SHA-256").digest(apps.toSortedMap().toString().toByteArray()).joinToString("") { "%02x".format(it) }
         if (hash != prefs.getString("inventoryHash", null)) {
             runCatching {

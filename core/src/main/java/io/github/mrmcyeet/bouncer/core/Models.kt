@@ -7,6 +7,8 @@ object AppState {
     const val ALLOWED = "allowed"
     const val BLOCKED = "blocked"
     const val PENDING = "pending"
+    /** Switched off completely: hidden from the phone and not running. For built-in apps that can't be uninstalled. */
+    const val DISABLED = "disabled"
 }
 
 /**

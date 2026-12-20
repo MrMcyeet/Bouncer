@@ -78,6 +78,7 @@ class ScreenshotTest {
             "com.sample.maps" to AppInfo("Maps", system = false), "com.sample.browser" to AppInfo("Web Browser", system = false),
             "com.sample.videos" to AppInfo("Video Shorts", system = false), "com.sample.game" to AppInfo("Block Builder Game", system = false),
             "com.sample.phone" to AppInfo("Phone", system = true, essential = true),
+            "com.sample.oem" to AppInfo("Phone Maker Extras", system = true),
             "com.sample.filter" to AppInfo("Filter VPN", system = false, vpn = true),
         ),
     )
@@ -115,7 +116,11 @@ class ScreenshotTest {
     @Test fun setup() = shot("3-set-up-new-phone") { SetupScreen(me, onBack = {}) }
     @Test fun overview() = deviceTab("4-overview", 0)
     @Test fun apps() = deviceTab("5-apps", 1)
-    @Test fun appDetails() = deviceTab("9-app-details", 1) { rule.onNodeWithText("Music").performClick() }
+    @Test fun appDetails() = deviceTab("9-app-details", 1) { rule.onNodeWithText("Camera").performClick() }
+    @Test fun disableBuiltIn() = deviceTab("14-disable-built-in-app", 1) {
+        rule.onNodeWithText("System apps").performClick()
+        rule.onNodeWithText("Phone Maker Extras").performClick()
+    }
     @Test fun findPhone() = deviceTab("10-find-phone", 0) { rule.onNodeWithText("Find phone", substring = true).performClick() }
     @Test fun wifiRow() = deviceTab("11-more-wifi", 3) { rule.onNodeWithText("Add a Wi‑Fi network").performScrollTo() }
     @Test fun dnsDialog() = deviceTab("12-forced-dns", 2) { rule.onNodeWithText("Forced DNS").performClick() }

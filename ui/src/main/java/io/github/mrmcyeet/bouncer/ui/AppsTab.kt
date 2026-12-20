@@ -66,14 +66,18 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
     val asked = ui.requests.filter { it.packageName !in ui.inventory.apps }.map {
         Item(it.packageName, it.label.ifBlank { it.packageName }, false, false, false, ui.policy.apps[it.packageName] ?: AppState.PENDING)
     }
-    val rows = (installed + asked)
+    // Disabled apps the phone no longer lists, so they can always be switched back on.
+    val gone = ui.policy.apps.filter { it.value == AppState.DISABLED && it.key !in ui.inventory.apps }.keys.map {
+        Item(it, it, true, false, true, AppState.DISABLED)
+    }
+    val rows = (installed + asked + gone)
         .filter { showSystem || !it.system || it.state == AppState.PENDING }
         .filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
         .filter {
             when (filter) {
                 Filter.ALL -> true
                 Filter.ALLOWED -> it.state == AppState.ALLOWED
-                Filter.BLOCKED -> it.state == AppState.BLOCKED
+                Filter.BLOCKED -> it.state == AppState.BLOCKED || it.state == AppState.DISABLED
                 Filter.PENDING -> it.state == AppState.PENDING
             }
         }
@@ -95,7 +99,7 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
         }
         item {
             Text(
-                "Only allowed apps can be opened. New installs wait for your approval; Play Store updates to allowed apps still install. Tap an app to uninstall it.",
+                "Only allowed apps can be opened. New installs wait for your approval; Play Store updates to allowed apps still install. Tap an app to uninstall it, or to disable a built-in app.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
@@ -146,6 +150,8 @@ private fun InstallDialog(ui: DeviceUi, onDismiss: () -> Unit) {
 @Composable
 private fun AppDetailsDialog(ui: DeviceUi, r: Item, onDismiss: () -> Unit) {
     val canUninstall = r.installed && !r.system && !r.essential
+    val disabled = r.state == AppState.DISABLED
+    val canDisable = r.installed && r.system && !r.essential
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { AppIcon(ui.repo, r.pkg, 48.dp) },
@@ -158,11 +164,21 @@ private fun AppDetailsDialog(ui: DeviceUi, r: Item, onDismiss: () -> Unit) {
                     when {
                         !r.installed -> "Not installed on the phone."
                         r.essential -> "The phone needs this app, so it can't be blocked or uninstalled."
-                        r.system -> "This app is built into the phone. It can be blocked but not uninstalled."
+                        disabled -> "This app is disabled: it's hidden from the phone and can't run. Enabling it brings it back as an allowed app."
+                        r.system -> "This app is built into the phone, so it can't be uninstalled. Disabling it hides it and stops it running, like the Disable button in Android's settings."
                         else -> "Uninstalling removes the app and its data from the phone right away, without asking her."
                     },
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (disabled || canDisable) FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    onClick = {
+                        // setAppStates (not setAppState): this is a parent's choice, not an answer to a request of hers.
+                        if (disabled) ui.act("Enabling ${r.label}…") { ui.repo.setAppStates(mapOf(r.pkg to AppState.ALLOWED)) }
+                        else ui.act("Disabling ${r.label}…") { ui.repo.setAppStates(mapOf(r.pkg to AppState.DISABLED)) }
+                        onDismiss()
+                    },
+                ) { Text(if (disabled) "Enable" else "Disable") }
             }
         },
         confirmButton = {
@@ -189,6 +205,7 @@ private fun AppRow(ui: DeviceUi, r: Item, onClick: () -> Unit) {
                     r.essential -> "Always allowed (needed by the phone)"
                     !r.installed -> "Not installed yet"
                     r.state == AppState.PENDING -> "Waiting for approval"
+                    r.state == AppState.DISABLED -> "Disabled · hidden and not running"
                     else -> r.pkg
                 },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

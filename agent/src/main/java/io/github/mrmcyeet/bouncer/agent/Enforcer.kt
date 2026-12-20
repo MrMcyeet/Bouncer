@@ -105,13 +105,30 @@ class Enforcer(private val ctx: Context) {
 
     /** Pauses every app she may not use; un-pauses the rest. */
     private fun applyApps(policy: Policy): Map<String, String> {
-        val launchable = scanner.launchable()
         val essential = scanner.essential()
+        val failures = mutableMapOf<String, String>()
+        // Disabled apps first: hiding one takes it out of the list of apps she could open.
+        try {
+            val prefs = ctx.getSharedPreferences("apps", Context.MODE_PRIVATE)
+            val before = prefs.getStringSet("disabled", emptySet())!!.toSet()
+            val want = policy.apps.filterValues { it == AppState.DISABLED }.keys
+                .filter { it !in essential && it != policy.vpnPackage && scanner.isInstalled(it, includeDisabled = true) }.toSet()
+            val done = mutableSetOf<String>()
+            for (pkg in want) {
+                if (dpm.isApplicationHidden(admin, pkg) || dpm.setApplicationHidden(admin, pkg, true)) done += pkg
+                else failures["app:$pkg"] = "Android won't disable this app"
+            }
+            for (pkg in before - want) runCatching { dpm.setApplicationHidden(admin, pkg, false) }
+            if (done != before) prefs.edit().putStringSet("disabled", done).apply()
+        } catch (e: Throwable) {
+            Log.w("Enforcer", "disable failed", e)
+            failures["apps.disable"] = e.message ?: "Couldn't disable apps"
+        }
+        val launchable = scanner.launchable()
         // The always-on VPN app has to be able to run, whatever the app list says.
         val vpn = policy.vpnPackage
         val blocked = launchable.filter { it !in essential && it != vpn && policy.apps[it] != AppState.ALLOWED }
         val allowed = launchable.filter { it in essential || it == vpn || policy.apps[it] == AppState.ALLOWED }
-        val failures = mutableMapOf<String, String>()
         try {
             val toSuspend = blocked.filter { !isSuspended(it) }
             if (toSuspend.isNotEmpty()) {
@@ -168,6 +185,11 @@ class Enforcer(private val ctx: Context) {
         runCatching { applyDns("") }
         runCatching { applyVpn("", false) }
         runCatching { applyHomeMode(false, emptySet()) }
+        runCatching {
+            val prefs = ctx.getSharedPreferences("apps", Context.MODE_PRIVATE)
+            prefs.getStringSet("disabled", emptySet())!!.forEach { runCatching { dpm.setApplicationHidden(admin, it, false) } }
+            prefs.edit().remove("disabled").apply()
+        }
         for (c in Controls.all) runCatching { applyControl(c, false) }
         runCatching {
             val all = scanner.launchable().filter { isSuspended(it) }
