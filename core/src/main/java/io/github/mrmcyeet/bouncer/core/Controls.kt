@@ -46,6 +46,15 @@ object Controls {
     const val AUTO_TIME = "dpm.auto_time"
     const val HOME_MODE = "dpm.home_mode"
     const val LOCK_PRIVATE_DNS = "no_config_private_dns"
+
+    /**
+     * Android's own name for a lock. Most match our keys, but a few newer ones start with
+     * "disallow_" instead of "no_". Our keys stay as they are so saved settings keep working.
+     */
+    fun restrictionName(key: String): String = when (key) {
+        "no_config_private_dns", "no_config_default_apps", "no_camera_toggle", "no_microphone_toggle" -> "disallow_" + key.removePrefix("no_")
+        else -> key
+    }
     const val LOCK_VPN = "no_config_vpn"
     /** Keys used in DeviceStatus.failures for the web filter. */
     const val FAIL_DNS = "dns"

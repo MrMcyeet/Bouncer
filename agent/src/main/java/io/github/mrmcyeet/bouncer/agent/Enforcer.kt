@@ -91,7 +91,8 @@ class Enforcer(private val ctx: Context) {
 
     private fun applyControl(c: Control, on: Boolean): String? = when (c.kind) {
         ControlKind.USER_RESTRICTION -> {
-            if (on) dpm.addUserRestriction(admin, c.key) else dpm.clearUserRestriction(admin, c.key); null
+            val name = Controls.restrictionName(c.key)
+            if (on) dpm.addUserRestriction(admin, name) else dpm.clearUserRestriction(admin, name); null
         }
         ControlKind.DPM -> when (c.key) {
             Controls.CAMERA -> { dpm.setCameraDisabled(admin, on); null }

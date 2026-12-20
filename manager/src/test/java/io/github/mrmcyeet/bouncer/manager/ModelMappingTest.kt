@@ -49,6 +49,17 @@ class ModelMappingTest {
         assertEquals(false, p.uninstallDenied); assertEquals(false, p.vpnLockdown); assertEquals("h", p.dnsHost)
     }
 
+    /** Every lock must use a name Android really has; a wrong name is silently ignored by the phone. */
+    @Test fun lockNamesAreRealAndroidNames() {
+        val real = android.os.UserManager::class.java.fields.filter { it.name.startsWith("DISALLOW_") }.map { it.get(null) as String }.toSet()
+        val hiddenFromApps = setOf("no_add_clone_profile") // exists in Android but isn't in the public list
+        val wrong = io.github.mrmcyeet.bouncer.core.Controls.all
+            .filter { it.kind == io.github.mrmcyeet.bouncer.core.ControlKind.USER_RESTRICTION }
+            .map { io.github.mrmcyeet.bouncer.core.Controls.restrictionName(it.key) }
+            .filter { it !in real && it !in hiddenFromApps }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
     @Test fun roundTrips() {
         roundTrip(Policy(controls = mapOf("a" to true), apps = mapOf("b" to "blocked"), pinHash = "h", biometricUnlock = true, updatedAt = now))
         roundTrip(DeviceDoc(name = "n", sdkInt = 3, capabilities = Capabilities(listOf("a"), true),

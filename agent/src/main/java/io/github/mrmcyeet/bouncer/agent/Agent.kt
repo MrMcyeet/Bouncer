@@ -364,6 +364,7 @@ object Agent {
             reportLocation(repo, forceOn = false)
             delay(15 * 60_000L)
             refreshInventory(repo)
+            applyNow(repo) // puts back anything that drifted, such as a changed DNS setting
         }
     }
 }
