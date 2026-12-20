@@ -121,6 +121,33 @@ class ScreenshotTest {
         rule.onNodeWithText("System apps").performClick()
         rule.onNodeWithText("Phone Maker Extras").performClick()
     }
+    @Test fun installProgress() {
+        rule.mainClock.autoAdvance = false // the progress bar's wave never stops moving
+        rule.setContent {
+            BouncerTheme { Surface(Modifier.fillMaxSize()) {
+                DeviceScreenContent(DeviceRepository("phone1", { "parent1" }), device, policy, inventory, requests, me, false, onBack = {}, initialTab = 1)
+                io.github.mrmcyeet.bouncer.ui.InstallProgressContent("homework-helper.apk", io.github.mrmcyeet.bouncer.ui.InstallStep("Downloading on the phone · 62%", 0.62f)) {}
+            } }
+        }
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onRoot().captureRoboImage("$out/15-install-progress.png")
+    }
+
+    @Test fun installSteps() {
+        val job = io.github.mrmcyeet.bouncer.ui.InstallJob("a.apk")
+        fun step(c: io.github.mrmcyeet.bouncer.core.Command?) = io.github.mrmcyeet.bouncer.ui.installStep(job, c)
+        job.upload = 0.5f
+        org.junit.Assert.assertEquals(0.5f, step(null).progress)
+        job.commandId = "c"; job.upload = null
+        org.junit.Assert.assertEquals(null, step(io.github.mrmcyeet.bouncer.core.Command(state = "new")).progress)
+        org.junit.Assert.assertEquals(0.4f, step(io.github.mrmcyeet.bouncer.core.Command(state = "running", result = "Downloading", progress = 40)).progress)
+        org.junit.Assert.assertEquals(null, step(io.github.mrmcyeet.bouncer.core.Command(state = "running", result = "Installing X")).progress)
+        org.junit.Assert.assertTrue(step(io.github.mrmcyeet.bouncer.core.Command(state = "done", result = "Installed X")).done)
+        org.junit.Assert.assertTrue(step(io.github.mrmcyeet.bouncer.core.Command(state = "failed", result = "nope")).failed)
+        job.error = "boom"
+        org.junit.Assert.assertTrue(step(null).failed)
+    }
+
     @Test fun findPhone() = deviceTab("10-find-phone", 0) { rule.onNodeWithText("Find phone", substring = true).performClick() }
     @Test fun wifiRow() = deviceTab("11-more-wifi", 3) { rule.onNodeWithText("Add a Wi‑Fi network").performScrollTo() }
     @Test fun dnsDialog() = deviceTab("12-forced-dns", 2) { rule.onNodeWithText("Forced DNS").performClick() }

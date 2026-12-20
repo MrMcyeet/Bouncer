@@ -131,7 +131,7 @@ object CommandType {
     const val STOP_FIND = "stop_find"
     /** arg = {"ssid","password","hidden"}. The phone erases the password from the command once used. */
     const val ADD_WIFI = "add_wifi"
-    /** arg = https link to an APK file. */
+    /** arg = https link to an APK file, or "file:<id>:<parts>" for one a parent uploaded (see DeviceRepository.uploadFile). */
     const val INSTALL_APK = "install_apk"
     const val REMOVE_MANAGEMENT = "remove_management"
 }
@@ -145,6 +145,8 @@ data class Command(
     /** "new", "running", "done", or "failed". */
     val state: String = "new",
     val result: String = "",
+    /** 0-100 while a download is running on the phone, otherwise -1. */
+    val progress: Int = -1,
 )
 
 /** pairing/{code}: lets a new manager join a phone, or a new phone join a manager. */

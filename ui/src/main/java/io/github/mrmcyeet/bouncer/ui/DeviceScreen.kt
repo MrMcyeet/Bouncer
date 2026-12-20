@@ -68,6 +68,9 @@ class DeviceUi(
         }
     }
 
+    /** Starts work that should keep going while the parent moves between tabs. */
+    fun launch(block: suspend () -> Unit) { scope.launch { block() } }
+
     fun toast(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
 }
 

@@ -88,11 +88,56 @@ class DeviceRepository(
 
     suspend fun rename(name: String) { deviceRef.update("name", name.trim()).await() }
 
-    suspend fun sendCommand(type: String, arg: String = "") {
-        commandsRef.add(mapOf(
-            "type" to type, "arg" to arg, "createdBy" to actor(),
-            "createdAt" to FieldValue.serverTimestamp(), "state" to "new", "result" to "",
-        )).await()
+    /** Returns the new command's id, which [command] can follow. */
+    suspend fun sendCommand(type: String, arg: String = ""): String = commandsRef.add(mapOf(
+        "type" to type, "arg" to arg, "createdBy" to actor(),
+        "createdAt" to FieldValue.serverTimestamp(), "state" to "new", "result" to "", "progress" to -1,
+    )).await().id
+
+    /** Live state of one command, for progress displays. */
+    fun command(id: String): Flow<Command?> = commandsRef.document(id).snapshots().map { it.toObject<Command>() }.quiet()
+
+    // ---- File transfer: a parent's phone hands a file to the managed phone in small parts through Firestore. ----
+
+    val filesRef = deviceRef.collection("files")
+
+    /**
+     * Uploads a file in parts. Returns the "file:<id>:<parts>" reference to put in a command.
+     * [onProgress] gets the bytes sent so far. Needs a connection: each part waits for the server.
+     */
+    suspend fun uploadFile(input: java.io.InputStream, onProgress: (Long) -> Unit): String {
+        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        var parts = 0
+        var sent = 0L
+        try {
+            val buf = ByteArray(FILE_PART_BYTES)
+            while (true) {
+                var n = 0
+                while (n < buf.size) { val r = input.read(buf, n, buf.size - n); if (r < 0) break; n += r }
+                if (n == 0) break
+                if (sent + n > MAX_FILE_BYTES) error("That file is too big to send (limit ${MAX_FILE_BYTES / 1024 / 1024} MB). Use a link instead.")
+                filesRef.document("${id}_$parts").set(mapOf(
+                    "data" to com.google.firebase.firestore.Blob.fromBytes(buf.copyOf(n)), "createdAt" to FieldValue.serverTimestamp(),
+                )).await()
+                parts++; sent += n
+                onProgress(sent)
+                if (n < buf.size) break
+            }
+            if (parts == 0) error("That file is empty")
+        } catch (e: Throwable) {
+            runCatching { deleteFile(id, parts + 1) }
+            throw e
+        }
+        return "file:$id:$parts"
+    }
+
+    /** Reads one part straight from the server. */
+    suspend fun filePart(id: String, n: Int): ByteArray =
+        filesRef.document("${id}_$n").get(com.google.firebase.firestore.Source.SERVER).await().getBlob("data")?.toBytes()
+            ?: error("Part ${n + 1} of the file is missing")
+
+    suspend fun deleteFile(id: String, parts: Int) {
+        for (n in 0 until parts) runCatching { filesRef.document("${id}_$n").delete() }
     }
 
     suspend fun addWifi(ssid: String, password: String, hidden: Boolean) = sendCommand(
@@ -122,6 +167,9 @@ class DeviceRepository(
     }
 
     companion object {
+        const val FILE_PART_BYTES = 768 * 1024
+        const val MAX_FILE_BYTES = 200L * 1024 * 1024
+
         suspend fun createPairing(db: FirebaseFirestore, deviceId: String, uid: String, email: String, minutes: Int): String {
             val code = Codes.newCode()
             db.collection(Paths.PAIRING).document(code).set(mapOf(

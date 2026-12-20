@@ -270,7 +270,7 @@ object Agent {
     // ---- Commands ----
 
     private suspend fun finish(repo: DeviceRepository, id: String, ok: Boolean, result: String = "") {
-        runCatching { repo.commandsRef.document(id).update(mapOf("state" to if (ok) "done" else "failed", "result" to result)).await() }
+        runCatching { repo.commandsRef.document(id).update(mapOf("state" to if (ok) "done" else "failed", "result" to result, "progress" to -1)).await() }
     }
 
     /** Called when Android reports how a silent install or uninstall ended. */
@@ -319,11 +319,17 @@ object Agent {
                     finish(repo, id, true, "Saved Wi‑Fi network " + WifiSetup.add(ctx, c.arg))
                 }
                 CommandType.INSTALL_APK -> {
-                    repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Downloading")).await()
-                    val (pkg, label) = Updater.installFromUrl(ctx, c.arg, id)
+                    val doc = repo.commandsRef.document(id)
+                    doc.update(mapOf("state" to "running", "result" to "Downloading", "progress" to 0)).await()
+                    // Report every few percent, not every block, to keep the chatter down.
+                    var last = 0
+                    val onPercent = { pct: Int -> if (pct >= last + 4 || (pct == 100 && last != 100)) { last = pct; doc.update("progress", pct) } }
+                    val (pkg, label) =
+                        if (c.arg.startsWith("file:")) Updater.installFromUpload(ctx, repo, c.arg, id, onPercent)
+                        else Updater.installFromUrl(ctx, c.arg, id, onPercent)
                     // A parent chose this app, so it's allowed straight away.
                     repo.setAppState(pkg, AppState.ALLOWED)
-                    repo.commandsRef.document(id).update("result", "Installing $label").await()
+                    doc.update(mapOf("result" to "Installing $label", "progress" to -1)).await()
                 }
                 CommandType.REMOVE_MANAGEMENT -> {
                     finish(repo, id, true, "Left management")

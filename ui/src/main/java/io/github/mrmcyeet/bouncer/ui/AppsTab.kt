@@ -58,6 +58,7 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
     var showSystem by rememberSaveable { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<Item?>(null) }
+    var job by remember { mutableStateOf<InstallJob?>(null) }
 
     val installed = ui.inventory.apps.map { (pkg, a) ->
         Item(pkg, a.label.ifBlank { pkg }, a.system, a.essential, true, if (a.essential) AppState.ALLOWED else ui.policy.apps[pkg] ?: AppState.PENDING, a.versionName)
@@ -114,34 +115,41 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
         items(rows, key = { it.pkg }) { r -> AppRow(ui, r) { details = r } }
         item { Spacer(Modifier.size(24.dp)) }
     }
-    if (installing) InstallDialog(ui) { installing = false }
+    if (installing) InstallDialog(ui, onStarted = { job = it }) { installing = false }
+    job?.let { InstallProgressDialog(ui, it) { job = null } }
     details?.let { AppDetailsDialog(ui, it) { details = null } }
 }
 
-/** Sends an APK link to the phone, which downloads and installs it without asking her. */
+/** Sends an APK (a link, or a file from this phone) to the managed phone, which installs it without asking her. */
 @Composable
-private fun InstallDialog(ui: DeviceUi, onDismiss: () -> Unit) {
+private fun InstallDialog(ui: DeviceUi, onStarted: (InstallJob) -> Unit, onDismiss: () -> Unit) {
     var url by remember { mutableStateOf("") }
     val ok = url.trim().startsWith("https://")
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { onStarted(startFileInstall(ui, context, uri)); onDismiss() }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Install an app") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Paste a direct link to an app file (APK). The phone downloads it and installs it silently, and the app is allowed right away.")
+                Text("Send an app file (APK) to the phone. It installs silently and the app is allowed right away.")
+                FilledTonalButton(onClick = { picker.launch("*/*") }, Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.InstallMobile, null, Modifier.size(ToggleButtonDefaults.IconSize))
+                    Text("  Choose an APK file on this phone")
+                }
+                Text("Or paste a direct link to one:", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(url, { url = it }, label = { Text("https://…/app.apk") }, singleLine = true,
                     isError = url.isNotBlank() && !ok, modifier = Modifier.fillMaxWidth())
                 Text(
-                    "Only use links you trust. Play Store apps can't be installed this way: allow the app here and she can install it from the Play Store.",
+                    "Only use files and links you trust. Files up to ${io.github.mrmcyeet.bouncer.core.DeviceRepository.MAX_FILE_BYTES / 1024 / 1024} MB; a link is faster for big apps. Play Store apps can't be installed this way: allow the app here and she can install it from the Play Store.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            Button(enabled = ok, onClick = {
-                ui.act("Sent. See More → Recent actions for the result.") { ui.repo.sendCommand(CommandType.INSTALL_APK, url.trim()) }
-                onDismiss()
-            }) { Text("Install") }
+            Button(enabled = ok, onClick = { onStarted(startLinkInstall(ui, url.trim())); onDismiss() }) { Text("Install") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
