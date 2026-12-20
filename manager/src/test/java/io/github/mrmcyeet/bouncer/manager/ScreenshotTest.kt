@@ -112,6 +112,7 @@ class ScreenshotTest {
     @Test fun setup() = shot("3-set-up-new-phone") { SetupScreen(me, onBack = {}) }
     @Test fun overview() = deviceTab("4-overview", 0)
     @Test fun apps() = deviceTab("5-apps", 1)
+    @Test fun appDetails() = deviceTab("9-app-details", 1) { rule.onNodeWithText("Music").performClick() }
     @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
     @Test fun more() = deviceTab("7-more", 3)
     @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)

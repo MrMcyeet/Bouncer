@@ -1,5 +1,14 @@
 package io.github.mrmcyeet.bouncer.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import io.github.mrmcyeet.bouncer.core.CommandType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,7 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mrmcyeet.bouncer.core.AppState
 
-private data class Item(val pkg: String, val label: String, val system: Boolean, val essential: Boolean, val installed: Boolean, val state: String)
+private data class Item(val pkg: String, val label: String, val system: Boolean, val essential: Boolean, val installed: Boolean, val state: String, val version: String = "")
 
 private enum class Filter(val label: String) { ALL("All"), ALLOWED("Allowed"), BLOCKED("Blocked"), PENDING("Waiting") }
 
@@ -47,9 +56,11 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var showSystem by rememberSaveable { mutableStateOf(false) }
+    var installing by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf<Item?>(null) }
 
     val installed = ui.inventory.apps.map { (pkg, a) ->
-        Item(pkg, a.label.ifBlank { pkg }, a.system, a.essential, true, if (a.essential) AppState.ALLOWED else ui.policy.apps[pkg] ?: AppState.PENDING)
+        Item(pkg, a.label.ifBlank { pkg }, a.system, a.essential, true, if (a.essential) AppState.ALLOWED else ui.policy.apps[pkg] ?: AppState.PENDING, a.versionName)
     }
     // Apps she asked for that aren't installed yet.
     val asked = ui.requests.filter { it.packageName !in ui.inventory.apps }.map {
@@ -84,20 +95,92 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
         }
         item {
             Text(
-                "Only allowed apps can be opened. New installs wait for your approval; Play Store updates to allowed apps still install.",
+                "Only allowed apps can be opened. New installs wait for your approval; Play Store updates to allowed apps still install. Tap an app to uninstall it.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
+        item {
+            FilledTonalButton(onClick = { installing = true }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Icon(Icons.Rounded.InstallMobile, null, Modifier.size(ToggleButtonDefaults.IconSize))
+                Text("  Install an app on this phone")
+            }
+        }
         if (rows.isEmpty()) item { EmptyState(Icons.Rounded.SearchOff, "No apps here", "Try another filter or search.") }
-        items(rows, key = { it.pkg }) { r -> AppRow(ui, r) }
+        items(rows, key = { it.pkg }) { r -> AppRow(ui, r) { details = r } }
         item { Spacer(Modifier.size(24.dp)) }
     }
+    if (installing) InstallDialog(ui) { installing = false }
+    details?.let { AppDetailsDialog(ui, it) { details = null } }
+}
+
+/** Sends an APK link to the phone, which downloads and installs it without asking her. */
+@Composable
+private fun InstallDialog(ui: DeviceUi, onDismiss: () -> Unit) {
+    var url by remember { mutableStateOf("") }
+    val ok = url.trim().startsWith("https://")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Install an app") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Paste a direct link to an app file (APK). The phone downloads it and installs it silently, and the app is allowed right away.")
+                OutlinedTextField(url, { url = it }, label = { Text("https://…/app.apk") }, singleLine = true,
+                    isError = url.isNotBlank() && !ok, modifier = Modifier.fillMaxWidth())
+                Text(
+                    "Only use links you trust. Play Store apps can't be installed this way: allow the app here and she can install it from the Play Store.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(enabled = ok, onClick = {
+                ui.act("Sent. See More → Recent actions for the result.") { ui.repo.sendCommand(CommandType.INSTALL_APK, url.trim()) }
+                onDismiss()
+            }) { Text("Install") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
-private fun AppRow(ui: DeviceUi, r: Item) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun AppDetailsDialog(ui: DeviceUi, r: Item, onDismiss: () -> Unit) {
+    val canUninstall = r.installed && !r.system && !r.essential
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { AppIcon(ui.repo, r.pkg, 48.dp) },
+        title = { Text(r.label) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(r.pkg, style = MaterialTheme.typography.bodySmall)
+                if (r.version.isNotBlank()) Text("Version ${r.version}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    when {
+                        !r.installed -> "Not installed on the phone."
+                        r.essential -> "The phone needs this app, so it can't be blocked or uninstalled."
+                        r.system -> "This app is built into the phone. It can be blocked but not uninstalled."
+                        else -> "Uninstalling removes the app and its data from the phone right away, without asking her."
+                    },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = {
+            if (canUninstall) Button(
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                onClick = {
+                    ui.act("Uninstalling ${r.label}…") { ui.repo.sendCommand(CommandType.UNINSTALL_APP, r.pkg) }
+                    onDismiss()
+                },
+            ) { Text("Uninstall") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(if (canUninstall) "Cancel" else "Close") } },
+    )
+}
+
+@Composable
+private fun AppRow(ui: DeviceUi, r: Item, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(ui.repo, r.pkg)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(r.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -100,6 +100,8 @@ object CommandType {
     const val SYNC = "sync"
     const val UPDATE_AGENT = "update_agent"
     const val UNINSTALL_APP = "uninstall_app"
+    /** arg = https link to an APK file. */
+    const val INSTALL_APK = "install_apk"
     const val REMOVE_MANAGEMENT = "remove_management"
 }
 
@@ -109,7 +111,7 @@ data class Command(
     val arg: String = "",
     val createdBy: String = "",
     val createdAt: Timestamp? = null,
-    /** "new", "done", or "failed". */
+    /** "new", "running", "done", or "failed". */
     val state: String = "new",
     val result: String = "",
 )

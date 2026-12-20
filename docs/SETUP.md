@@ -48,6 +48,9 @@ The phone appears in Bouncer Manager within a minute, already linked to your acc
 
 - **Requests** show on the Overview tab with a badge. Approve or deny.
 - **Apps** tab: every app on her phone with Block / Allow buttons. Pending apps sort to the top.
+  Tap an app to **uninstall** it silently. **Install an app on this phone** takes a direct https link to an
+  APK and installs it silently (Play Store apps can't be pushed this way; allow them and she installs them).
+  Results show under More → Recent actions.
 - **Settings** tab: switch a category on to let her change it; everything off is locked.
 - **More**: PIN, fingerprint, parents, restart, update Bouncer, stop managing.
 

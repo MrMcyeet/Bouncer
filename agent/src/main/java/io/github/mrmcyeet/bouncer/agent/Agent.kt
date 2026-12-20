@@ -265,6 +265,13 @@ object Agent {
         runCatching { repo.commandsRef.document(id).update(mapOf("state" to if (ok) "done" else "failed", "result" to result)).await() }
     }
 
+    /** Called when Android reports how a silent install or uninstall ended. */
+    fun reportCommand(commandId: String, ok: Boolean, result: String) {
+        val uid = BouncerFirebase.auth.currentUser?.uid ?: return
+        val r = DeviceRepository(uid, { uid })
+        scope.launch { finish(r, commandId, ok, result); if (_deviceId.value != null) onPackagesChanged() }
+    }
+
     private suspend fun handleCommand(repo: DeviceRepository, id: String, c: Command) {
         Log.i(TAG, "command ${c.type}")
         try {
@@ -273,7 +280,26 @@ object Agent {
                 CommandType.SYNC -> { refreshInventory(repo); applyNow(repo); finish(repo, id, true, "Synced") }
                 CommandType.REBOOT -> { finish(repo, id, true); delay(1000); enforcer.reboot() }
                 CommandType.UPDATE_AGENT -> finish(repo, id, true, Updater.update(ctx, c.arg))
-                CommandType.UNINSTALL_APP -> { Updater.uninstall(ctx, c.arg); finish(repo, id, true) }
+                CommandType.UNINSTALL_APP -> {
+                    val pkg = c.arg
+                    when {
+                        pkg == ctx.packageName -> finish(repo, id, false, "Bouncer can't uninstall itself. Use Stop managing this phone.")
+                        !scanner.isInstalled(pkg) -> finish(repo, id, true, "Already not installed")
+                        scanner.isSystem(pkg) -> finish(repo, id, false, "Built-in apps can't be uninstalled. Block it instead.")
+                        else -> {
+                            val label = scanner.info(pkg, false)?.label ?: pkg
+                            repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Uninstalling $label")).await()
+                            Updater.uninstall(ctx, pkg, label, id)
+                        }
+                    }
+                }
+                CommandType.INSTALL_APK -> {
+                    repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Downloading")).await()
+                    val (pkg, label) = Updater.installFromUrl(ctx, c.arg, id)
+                    // A parent chose this app, so it's allowed straight away.
+                    repo.setAppState(pkg, AppState.ALLOWED)
+                    repo.commandsRef.document(id).update("result", "Installing $label").await()
+                }
                 CommandType.REMOVE_MANAGEMENT -> {
                     finish(repo, id, true, "Left management")
                     runCatching { repo.deviceRef.update("status.isDeviceOwner", false).await() }
