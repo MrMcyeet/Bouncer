@@ -8,6 +8,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.first
 import io.github.mrmcyeet.bouncer.core.CommandType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -107,7 +108,17 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
         item { Spacer(Modifier.size(24.dp)) }
     }
     if (installing) InstallDialog(ui, onStarted = { job = it }) { installing = false }
-    job?.let { InstallProgressDialog(ui, it) { job = null } }
+    job?.let { j ->
+        InstallProgressDialog(ui, j) { finished ->
+            job = null
+            // Hidden early: keep watching and say how it ended.
+            if (!finished) ui.launch {
+                androidx.compose.runtime.snapshotFlow { j.commandId ?: j.error }.first { it != null }
+                val id = j.commandId
+                if (id == null) ui.toast("Not installed: " + (j.error ?: "couldn't send it")) else ui.watchCommand(id, "Installing ${j.name}", "Installed", waitMs = 15 * 60_000L)
+            }
+        }
+    }
 }
 
 /** Sends an APK (a link, or a file from this phone) to the managed phone, which installs it without asking her. */

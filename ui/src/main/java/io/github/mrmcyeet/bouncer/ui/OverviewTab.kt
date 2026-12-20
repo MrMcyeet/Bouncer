@@ -52,11 +52,11 @@ fun OverviewTab(ui: DeviceUi, modifier: Modifier) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!ui.local) {
-                    FilledTonalButton(onClick = { ui.act("Locking the phone…") { ui.repo.sendCommand(CommandType.LOCK) } }, Modifier.weight(1f)) {
+                    FilledTonalButton(onClick = { ui.command(CommandType.LOCK, doing = "Locking the phone", done = "Phone locked") }, Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Lock, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(8.dp)); Text("Lock now")
                     }
                 }
-                FilledTonalButton(onClick = { ui.act("Asked the phone to sync") { ui.repo.sendCommand(CommandType.SYNC) } }, Modifier.weight(1f)) {
+                FilledTonalButton(onClick = { ui.command(CommandType.SYNC, doing = "Syncing", done = "Synced") }, Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Sync, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(8.dp)); Text("Sync now")
                 }
             }

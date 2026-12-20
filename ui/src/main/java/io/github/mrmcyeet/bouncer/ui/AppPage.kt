@@ -186,7 +186,7 @@ internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Un
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (r.removed) {
-                        Button(onClick = { ui.act("Restoring ${r.label}…") { ui.repo.sendCommand(CommandType.RESTORE_APP, r.pkg) }; onBack() }, Modifier.fillMaxWidth()) { Text("Restore to the phone") }
+                        Button(onClick = { ui.command(CommandType.RESTORE_APP, r.pkg, doing = "Restoring ${r.label}", done = "Restored ${r.label}"); onBack() }, Modifier.fillMaxWidth()) { Text("Restore to the phone") }
                     }
                     val hint = @Composable { text: String -> Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (onPhone && r.state != AppState.BLOCKED && !disabled) {
@@ -208,7 +208,7 @@ internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Un
                     }
                     if (onPhone && !r.system) {
                         OutlinedButton(
-                            onClick = { ui.act("Uninstalling ${r.label}… See More → Recent actions for the result.") { ui.repo.sendCommand(CommandType.UNINSTALL_APP, r.pkg) }; onBack() },
+                            onClick = { ui.command(CommandType.UNINSTALL_APP, r.pkg, doing = "Uninstalling ${r.label}", done = "Uninstalled ${r.label}"); onBack() },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) { Text("Uninstall") }
@@ -216,7 +216,7 @@ internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Un
                     }
                     if (onPhone && r.system) {
                         OutlinedButton(
-                            onClick = { ui.act("Removing ${r.label}… See More → Recent actions for the result.") { ui.repo.sendCommand(CommandType.UNINSTALL_APP, r.pkg) }; onBack() },
+                            onClick = { ui.command(CommandType.UNINSTALL_APP, r.pkg, doing = "Removing ${r.label}", done = "Removed ${r.label}"); onBack() },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) { Text("Remove for this user") }

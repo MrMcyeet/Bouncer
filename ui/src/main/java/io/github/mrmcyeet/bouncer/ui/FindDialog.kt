@@ -88,7 +88,7 @@ fun FindDialog(ui: DeviceUi, onDismiss: () -> Unit) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { ui.act("Asked the phone for its location") { ui.repo.sendCommand(CommandType.LOCATE) } }, Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { ui.command(CommandType.LOCATE, doing = "Getting the phone's location", done = "Location updated") }, Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Refresh, null, Modifier.size(ButtonDefaults.IconSize)); Text("  Update")
                     }
                     OutlinedButton(enabled = fix != null, modifier = Modifier.weight(1f), onClick = {
@@ -108,13 +108,13 @@ fun FindDialog(ui: DeviceUi, onDismiss: () -> Unit) {
         confirmButton = {
             if (status.alarmOn) {
                 Button(
-                    onClick = { ui.act("Stopping…") { ui.repo.sendCommand(CommandType.STOP_FIND) } },
+                    onClick = { ui.command(CommandType.STOP_FIND, doing = "Stopping the alarm", done = "Alarm stopped") },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                 ) { Text("Stop alarm") }
             } else {
                 Button(enabled = ring || flash || vibrate, onClick = {
                     val what = listOfNotNull("ring".takeIf { ring }, "flash".takeIf { flash }, "vibrate".takeIf { vibrate }).joinToString(",")
-                    ui.act("Alarm sent to the phone") { ui.repo.sendCommand(CommandType.FIND, what) }
+                    ui.command(CommandType.FIND, what, doing = "Starting the alarm", done = "Alarm started")
                 }) { Text("Start alarm") }
             }
         },

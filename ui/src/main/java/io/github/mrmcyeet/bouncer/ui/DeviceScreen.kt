@@ -36,6 +36,7 @@ import io.github.mrmcyeet.bouncer.core.DeviceRepository
 import io.github.mrmcyeet.bouncer.core.Inventory
 import io.github.mrmcyeet.bouncer.core.Policy
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Who is using the control panel right now. */
@@ -66,6 +67,32 @@ class DeviceUi(
                 snackbar.showSnackbar(e.message ?: "Something went wrong")
             }
         }
+    }
+
+    /**
+     * Sends a command to the phone and then tells the parent how it really ended there, in a message at
+     * the bottom of the screen. [doing] is shown while it runs; [done] is used when the phone gives no detail.
+     */
+    fun command(type: String, arg: String = "", doing: String, done: String = "Done", send: (suspend () -> String)? = null) {
+        scope.launch {
+            val id = try { send?.invoke() ?: repo.sendCommand(type, arg) }
+            catch (e: Exception) { snackbar.showSnackbar("Couldn't send: " + (e.message ?: "something went wrong")); return@launch }
+            watchCommand(id, doing, done)
+        }
+    }
+
+    /** Waits for command [id] to finish on the phone, then shows its result. */
+    suspend fun watchCommand(id: String, doing: String, done: String = "Done", waitMs: Long = 90_000) {
+        val note = scope.launch { snackbar.showSnackbar("$doing…", duration = androidx.compose.material3.SnackbarDuration.Indefinite) }
+        val end = try {
+            kotlinx.coroutines.withTimeoutOrNull(waitMs) { repo.command(id).first { it != null && (it.state == "done" || it.state == "failed") } }
+        } catch (e: Exception) { null }
+        note.cancel()
+        snackbar.showSnackbar(when {
+            end == null -> "No answer from the phone yet. It may be off or offline, and will do this when it's back."
+            end.state == "done" -> end.result.ifBlank { done }
+            else -> "Failed: " + end.result.ifBlank { "the phone couldn't do it" }
+        }, withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
     }
 
     /** Starts work that should keep going while the parent moves between tabs. */

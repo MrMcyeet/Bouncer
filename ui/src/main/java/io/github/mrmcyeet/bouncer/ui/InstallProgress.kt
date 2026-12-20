@@ -90,12 +90,13 @@ fun installStep(job: InstallJob, cmd: Command?): InstallStep {
     }
 }
 
-/** Live progress for a remote install. Hiding it doesn't stop the install; the result also lands in Recent actions. */
+/** Live progress for a remote install. Hiding it doesn't stop the install; [onClose] is told whether it had finished. */
 @Composable
-fun InstallProgressDialog(ui: DeviceUi, job: InstallJob, onClose: () -> Unit) {
+fun InstallProgressDialog(ui: DeviceUi, job: InstallJob, onClose: (finished: Boolean) -> Unit) {
     val id = job.commandId
     val cmd by remember(id) { if (id == null) flowOf(null) else ui.repo.command(id) }.collectAsState(initial = null)
-    InstallProgressContent(job.name, installStep(job, cmd), onClose)
+    val step = installStep(job, cmd)
+    InstallProgressContent(job.name, step) { onClose(step.done) }
 }
 
 @Composable
@@ -119,7 +120,7 @@ fun InstallProgressContent(name: String, step: InstallStep, onClose: () -> Unit)
                     else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 }
                 Text(step.text, color = if (step.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                if (!step.done) Text("You can hide this; the install carries on and the result shows under More → Recent actions.",
+                if (!step.done) Text("You can hide this. The install carries on and you'll get a message here when it finishes.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

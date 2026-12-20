@@ -164,10 +164,10 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
         "invite" -> InviteDialog(ui, onDismiss = { dialog = null })
         "wifi" -> WifiDialog(ui, onDismiss = { dialog = null })
         "reboot" -> ConfirmDialog("Restart her phone?", "It will restart right away.", "Restart", onDismiss = { dialog = null }) {
-            ui.act("Restarting…") { ui.repo.sendCommand(CommandType.REBOOT) }
+            ui.command(CommandType.REBOOT, doing = "Asking the phone to restart", done = "The phone is restarting")
         }
         "update" -> TextDialog("Update Bouncer", "Download link (APK)", DEFAULT_AGENT_URL, onDismiss = { dialog = null }) {
-            ui.act("The phone will download the update") { ui.repo.sendCommand(CommandType.UPDATE_AGENT, it) }
+            ui.command(CommandType.UPDATE_AGENT, it, doing = "Downloading the update on the phone", done = "Update is installing")
         }
         "remove" -> RemoveDialog(ui, onDismiss = { dialog = null })
     }
@@ -260,7 +260,7 @@ private fun WifiDialog(ui: DeviceUi, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(enabled = ok, onClick = { ui.act("Sent to the phone") { ui.repo.addWifi(ssid.trim(), password, hidden) }; onDismiss() }) { Text("Add") }
+            Button(enabled = ok, onClick = { ui.command("", doing = "Adding the Wi‑Fi network", done = "Wi‑Fi network saved") { ui.repo.addWifi(ssid.trim(), password, hidden) }; onDismiss() }) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
@@ -310,7 +310,7 @@ private fun RemoveDialog(ui: DeviceUi, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = { ui.act("The phone will leave management") { ui.repo.sendCommand(CommandType.REMOVE_MANAGEMENT) }; onDismiss() }, enabled = typed.trim() == "REMOVE") { Text("Remove") }
+            Button(onClick = { ui.command(CommandType.REMOVE_MANAGEMENT, doing = "Asking the phone to leave management", done = "The phone has left management"); onDismiss() }, enabled = typed.trim() == "REMOVE") { Text("Remove") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
