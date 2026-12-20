@@ -24,6 +24,8 @@ data class Policy(
     val vpnPackage: String = "",
     /** Block all internet whenever that VPN isn't connected. */
     val vpnLockdown: Boolean = true,
+    /** Keep the VPN app running but paused for her: no icon, can't be opened, no notification. */
+    val vpnHidden: Boolean = false,
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
     /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */

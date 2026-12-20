@@ -85,7 +85,7 @@ fun WebFilterCard(ui: DeviceUi) {
                 Column {
                     Text(
                         if (p.vpnPackage.isBlank()) "Off"
-                        else (ui.inventory.apps[p.vpnPackage]?.label ?: p.vpnPackage) + if (p.vpnLockdown) " · no internet without it" else "",
+                        else (ui.inventory.apps[p.vpnPackage]?.label ?: p.vpnPackage) + (if (p.vpnLockdown) " · no internet without it" else "") + (if (p.vpnHidden) " · hidden from her" else ""),
                     )
                     fails[Controls.FAIL_VPN]?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -150,6 +150,7 @@ private fun VpnDialog(ui: DeviceUi, onDismiss: () -> Unit) {
     val vpnApps = ui.inventory.apps.filter { it.value.vpn }.toList().sortedBy { it.second.label.lowercase() }
     var choice by remember { mutableStateOf(ui.policy.vpnPackage) }
     var lockdown by remember { mutableStateOf(ui.policy.vpnLockdown) }
+    var hidden by remember { mutableStateOf(ui.policy.vpnHidden) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.VpnLock, null) },
@@ -173,11 +174,18 @@ private fun VpnDialog(ui: DeviceUi, onDismiss: () -> Unit) {
                         }
                         Switch(lockdown, { lockdown = it })
                     }
-                    Text("The app is allowed automatically. If you also use Forced DNS, check that the VPN app works with it; filter apps such as AdGuard usually want Forced DNS off.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Hide the app from her")
+                            Text("It keeps filtering in the background, but she can't open it and its notification is hidden. Set the app up first; switch this off whenever you need to open it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(hidden, { hidden = it })
+                    }
+                    Text("Unless hidden, the app is allowed automatically. If you also use Forced DNS, check that the VPN app works with it; filter apps such as AdGuard usually want Forced DNS off.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
         },
-        confirmButton = { Button(onClick = { ui.act("VPN setting sent") { ui.repo.setVpn(choice, lockdown) }; onDismiss() }) { Text("Save") } },
+        confirmButton = { Button(onClick = { ui.act("VPN setting sent") { ui.repo.setVpn(choice, lockdown, hidden && choice.isNotBlank()) }; onDismiss() }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

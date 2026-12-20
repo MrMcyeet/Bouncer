@@ -107,10 +107,12 @@ class Enforcer(private val ctx: Context) {
     private fun applyApps(policy: Policy): Map<String, String> {
         val launchable = scanner.launchable()
         val essential = scanner.essential()
-        // The always-on VPN app has to be able to run, whatever the app list says.
-        val vpn = policy.vpnPackage
-        val blocked = launchable.filter { it !in essential && it != vpn && policy.apps[it] != AppState.ALLOWED }
-        val allowed = launchable.filter { it in essential || it == vpn || policy.apps[it] == AppState.ALLOWED }
+        // The always-on VPN app follows its own switch, whatever the app list says: either fully usable,
+        // or paused so she can't open it. Pausing only blocks its screens; Android still runs its VPN service.
+        val vpn = policy.vpnPackage.ifBlank { null }
+        fun isAllowed(pkg: String) = if (pkg == vpn) !policy.vpnHidden else pkg in essential || policy.apps[pkg] == AppState.ALLOWED
+        val blocked = launchable.filter { !isAllowed(it) }
+        val allowed = launchable.filter { isAllowed(it) }
         val failures = mutableMapOf<String, String>()
         try {
             val toSuspend = blocked.filter { !isSuspended(it) }
@@ -125,7 +127,7 @@ class Enforcer(private val ctx: Context) {
             failures["apps"] = e.message ?: "Couldn't pause apps"
         }
         try {
-            applyHomeMode(policy.controls[Controls.HOME_MODE] == true, allowed.toSet() + essential)
+            applyHomeMode(policy.controls[Controls.HOME_MODE] == true, (allowed.toSet() + essential) - blocked.toSet())
         } catch (e: Throwable) {
             Log.w("Enforcer", "home mode failed", e)
             failures[Controls.HOME_MODE] = e.message ?: "Couldn't switch home screen"

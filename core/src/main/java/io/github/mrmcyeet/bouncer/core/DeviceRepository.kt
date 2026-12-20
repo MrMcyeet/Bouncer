@@ -70,7 +70,8 @@ class DeviceRepository(
     suspend fun setAppStates(states: Map<String, String>) = mergePolicy(mapOf("apps" to states))
 
     suspend fun setDns(host: String) = mergePolicy(mapOf("dnsHost" to host.trim().lowercase()))
-    suspend fun setVpn(pkg: String, lockdown: Boolean) = mergePolicy(mapOf("vpnPackage" to pkg, "vpnLockdown" to lockdown))
+    suspend fun setVpn(pkg: String, lockdown: Boolean, hidden: Boolean) =
+        mergePolicy(mapOf("vpnPackage" to pkg, "vpnLockdown" to lockdown, "vpnHidden" to hidden))
     suspend fun setUninstallDenied(value: Boolean) = mergePolicy(mapOf("uninstallDenied" to value))
     suspend fun setBiometricUnlock(value: Boolean) = mergePolicy(mapOf("biometricUnlock" to value))
 
