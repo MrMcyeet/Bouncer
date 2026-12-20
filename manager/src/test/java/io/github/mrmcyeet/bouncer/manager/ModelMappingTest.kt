@@ -61,7 +61,7 @@ class ModelMappingTest {
     }
 
     @Test fun roundTrips() {
-        roundTrip(Policy(controls = mapOf("a" to true), apps = mapOf("b" to "blocked"), pinHash = "h", biometricUnlock = true, updatedAt = now))
+        roundTrip(Policy(controls = mapOf("a" to true), apps = mapOf("b" to "blocked"), appPermissions = mapOf("a.b" to mapOf("CAMERA" to "grant")), uninstallBlocked = listOf("a.b"), noMobileData = listOf("c.d"), pinHash = "h", biometricUnlock = true, updatedAt = now))
         roundTrip(DeviceDoc(name = "n", sdkInt = 3, capabilities = Capabilities(listOf("a"), true),
             status = DeviceStatus(now, now, true, mapOf("a" to "b"), 5, 2, null, true, "trace")))
         roundTrip(Inventory(mapOf("a.b" to AppInfo("L", true, "1", 5L, true, true, true)), now))

@@ -60,6 +60,7 @@ class ScreenshotTest {
             location = io.github.mrmcyeet.bouncer.core.LocationFix(41.8789, -87.6359, 18f, ago(4))),
     )
     private val policy = Policy(
+        appPermissions = mapOf("com.sample.camera" to mapOf("ACCESS_FINE_LOCATION" to "deny")),
         controls = Controls.defaults() + mapOf(
             "no_config_wifi" to true, "no_add_wifi_config" to true, "no_config_mobile_networks" to true,
             "no_airplane_mode" to true, "no_config_tethering" to true, "no_modify_accounts" to true,
@@ -73,7 +74,7 @@ class ScreenshotTest {
     )
     private val inventory = Inventory(
         apps = mapOf(
-            "com.sample.messages" to AppInfo("Messages", system = false), "com.sample.camera" to AppInfo("Camera", system = false),
+            "com.sample.messages" to AppInfo("Messages", system = false), "com.sample.camera" to AppInfo("Camera", system = false, versionName = "4.2", permissions = mapOf("CAMERA" to true, "RECORD_AUDIO" to true, "ACCESS_FINE_LOCATION" to false, "READ_MEDIA_IMAGES" to true)),
             "com.sample.music" to AppInfo("Music", system = false), "com.sample.homework" to AppInfo("Homework Helper", system = false),
             "com.sample.maps" to AppInfo("Maps", system = false), "com.sample.browser" to AppInfo("Web Browser", system = false),
             "com.sample.videos" to AppInfo("Video Shorts", system = false), "com.sample.game" to AppInfo("Block Builder Game", system = false),

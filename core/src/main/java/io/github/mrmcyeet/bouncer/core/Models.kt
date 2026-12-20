@@ -11,6 +11,12 @@ object AppState {
     const val DISABLED = "disabled"
 }
 
+/** A parent's fixed answer for one permission of one app. */
+object PermState {
+    const val GRANT = "grant"
+    const val DENY = "deny"
+}
+
 /**
  * What the parents want the phone to enforce. Stored at devices/{id}/config/policy.
  * Every field has a default so Firestore can deserialize partial documents.
@@ -26,6 +32,12 @@ data class Policy(
     val vpnPackage: String = "",
     /** Block all internet whenever that VPN isn't connected. */
     val vpnLockdown: Boolean = true,
+    /** Package -> permission (short name, e.g. "CAMERA") -> [PermState]. Missing = she decides. */
+    val appPermissions: Map<String, Map<String, String>> = emptyMap(),
+    /** Apps she can't uninstall. */
+    val uninstallBlocked: List<String> = emptyList(),
+    /** Apps that may only use Wi‑Fi, never mobile data. */
+    val noMobileData: List<String> = emptyList(),
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
     /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */
@@ -99,6 +111,8 @@ data class AppInfo(
     val essential: Boolean = false,
     /** A built-in app that has been removed for this user (by Bouncer or a debloat tool). It can be restored. */
     val removed: Boolean = false,
+    /** Sensitive permissions the app asks for (short name, e.g. "CAMERA") -> whether it has them right now. */
+    val permissions: Map<String, Boolean> = emptyMap(),
 )
 
 /** devices/{id}/inventory/apps */

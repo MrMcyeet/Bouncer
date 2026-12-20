@@ -74,6 +74,28 @@ class DeviceRepository(
         batch.commit().await()
     }
 
+    /** Fixes one permission of one app to [state] ([PermState]), or hands it back to her when null. */
+    suspend fun setAppPermission(pkg: String, perm: String, state: String?) {
+        if (state != null) mergePolicy(mapOf("appPermissions" to mapOf(pkg to mapOf(perm to state))))
+        else policyRef.update(
+            com.google.firebase.firestore.FieldPath.of("appPermissions", pkg, perm), FieldValue.delete(),
+            "updatedAt", FieldValue.serverTimestamp(), "updatedBy", actor(),
+        ).await()
+    }
+
+    /** Adds or removes [pkg] in one of the per-app lists ("uninstallBlocked", "noMobileData"). */
+    suspend fun setAppFlag(list: String, pkg: String, on: Boolean) =
+        mergePolicy(mapOf(list to if (on) FieldValue.arrayUnion(pkg) else FieldValue.arrayRemove(pkg)))
+
+    /** Drops everything Bouncer remembers about an app that isn't on the phone: its request and its allow/block state. */
+    suspend fun forgetApp(pkg: String) {
+        val batch = db.batch()
+        batch.delete(requestsRef.document(pkg))
+        batch.update(policyRef, com.google.firebase.firestore.FieldPath.of("apps", pkg), FieldValue.delete(),
+            com.google.firebase.firestore.FieldPath.of("appPermissions", pkg), FieldValue.delete())
+        batch.commit().await()
+    }
+
     suspend fun setAppStates(states: Map<String, String>) = mergePolicy(mapOf("apps" to states))
 
     suspend fun setDns(host: String) = mergePolicy(mapOf("dnsHost" to host.trim().lowercase()))

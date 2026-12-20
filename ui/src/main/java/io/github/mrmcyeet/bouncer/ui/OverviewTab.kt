@@ -94,7 +94,7 @@ fun OverviewTab(ui: DeviceUi, modifier: Modifier) {
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { ui.act("Denied") { ui.repo.setAppState(r.packageName, AppState.BLOCKED) } }, Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { ui.act("Denied") { if (r.packageName in ui.inventory.apps) ui.repo.setAppState(r.packageName, AppState.BLOCKED) else ui.repo.forgetApp(r.packageName) } }, Modifier.weight(1f)) {
                         Icon(Icons.Rounded.Close, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(8.dp)); Text("Deny")
                     }
                     Button(onClick = { ui.act("Approved") { ui.repo.setAppState(r.packageName, AppState.ALLOWED) } }, Modifier.weight(1f)) {

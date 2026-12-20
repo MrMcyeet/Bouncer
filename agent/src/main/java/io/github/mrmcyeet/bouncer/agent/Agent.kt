@@ -188,6 +188,7 @@ object Agent {
         val p = _policy.value ?: return@withLock
         val failures = enforcer.apply(p)
         requestNewApps(repo, p)
+        refreshInventory(repo) // permission states may have changed; uploads only when something did
         runCatching {
             repo.deviceRef.update(mapOf(
                 "status.failures" to failures,
@@ -222,7 +223,7 @@ object Agent {
         for (r in reqs) {
             if (r.status != AppState.BLOCKED || r.source != "install") continue
             if (!scanner.isInstalled(r.packageName) || scanner.isSystem(r.packageName)) continue
-            enforcer.liftUninstallLocks(); Updater.uninstall(ctx, r.packageName)
+            enforcer.liftUninstallLocks(r.packageName); Updater.uninstall(ctx, r.packageName)
         }
     }
 
@@ -256,12 +257,13 @@ object Agent {
             runCatching { repo.iconsRef.document(pkg).set(mapOf("png" to png)).await() }.onSuccess { uploaded += pkg }
         }
         prefs.edit().putStringSet("icons", uploaded).apply()
-        // Drop install requests for apps she has since removed.
+        // Drop requests that no longer matter: installs she has since removed, and anything a parent denied
+        // that isn't on the phone (denied requests aren't kept).
         runCatching {
-            val reqs = repo.requestsRef.whereEqualTo("status", AppState.PENDING).get().await()
-            for (d in reqs.documents) {
-                val r = d.toObject<AppRequest>() ?: continue
-                if (r.source == "install" && !scanner.isInstalled(r.packageName)) {
+            for (d in repo.requestsRef.get().await().documents) {
+                val r = runCatching { d.toObject<AppRequest>() }.getOrNull() ?: continue
+                if (r.packageName.isBlank() || scanner.isInstalled(r.packageName)) continue
+                if (r.status == AppState.BLOCKED || (r.status == AppState.PENDING && r.source == "install")) {
                     d.reference.delete()
                     prefs.edit().putStringSet("requested", prefs.getStringSet("requested", emptySet())!! - r.packageName).apply()
                 }
@@ -275,10 +277,10 @@ object Agent {
         runCatching { repo.commandsRef.document(id).update(mapOf("state" to if (ok) "done" else "failed", "result" to result, "progress" to -1)).await() }
     }
 
-    /** Called when Android reports how a silent install or uninstall ended. */
     /** An install or uninstall finished: put any lifted locks back and refresh the app list. */
     fun afterPackageWork() { onPackagesChanged() }
 
+    /** Called when Android reports how a silent install or uninstall ended. */
     fun reportCommand(commandId: String, ok: Boolean, result: String) {
         val uid = BouncerFirebase.auth.currentUser?.uid ?: return
         val r = DeviceRepository(uid, { uid })
@@ -304,7 +306,7 @@ object Agent {
                             // Remembered so a removed built-in app stays listed and can be restored.
                             if (scanner.isSystem(pkg)) prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply()
                             repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Uninstalling $label")).await()
-                            enforcer.liftUninstallLocks(); Updater.uninstall(ctx, pkg, label, id)
+                            enforcer.liftUninstallLocks(pkg); Updater.uninstall(ctx, pkg, label, id)
                         }
                     }
                 }

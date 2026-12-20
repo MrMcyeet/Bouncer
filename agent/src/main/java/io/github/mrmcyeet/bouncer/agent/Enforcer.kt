@@ -54,6 +54,7 @@ class Enforcer(private val ctx: Context) {
             if (err != null) failures[c.key] = err
         }
         failures += applyApps(policy)
+        failures += applyPerApp(policy)
         applyDns(policy.dnsHost)?.let { failures[Controls.FAIL_DNS] = it }
         applyVpn(policy.vpnPackage, policy.vpnLockdown)?.let { failures[Controls.FAIL_VPN] = it }
         return failures
@@ -104,6 +105,50 @@ class Enforcer(private val ctx: Context) {
         }
     }
 
+    /** Per-app permissions, uninstall protection and the mobile data block. */
+    private fun applyPerApp(policy: Policy): Map<String, String> {
+        val failures = mutableMapOf<String, String>()
+        val prefs = ctx.getSharedPreferences("apps", Context.MODE_PRIVATE)
+        try {
+            // Entries are "package|PERMISSION|state". Only changes are sent to Android.
+            val want = policy.appPermissions.flatMap { (pkg, perms) -> perms.map { (perm, state) -> Triple(pkg, perm, state) } }
+                .filter { it.first != ctx.packageName && scanner.isInstalled(it.first) }
+            val before = prefs.getStringSet("perms", emptySet())!!.toSet()
+            val done = mutableSetOf<String>()
+            for ((pkg, perm, state) in want) {
+                val key = "$pkg|$perm|$state"
+                if (key in before) { done += key; continue }
+                val grant = if (state == io.github.mrmcyeet.bouncer.core.PermState.GRANT) DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED else DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED
+                if (runCatching { dpm.setPermissionGrantState(admin, pkg, AppScanner.PERM_PREFIX + perm, grant) }.getOrDefault(false)) done += key
+                else failures["perm:$pkg"] = "Android wouldn't set the $perm permission"
+            }
+            // Anything a parent set earlier and has now handed back to her.
+            val still = want.map { "${it.first}|${it.second}" }.toSet()
+            for (old in before) {
+                val (pkg, perm) = old.split('|').let { (it.getOrNull(0) ?: continue) to (it.getOrNull(1) ?: continue) }
+                if ("$pkg|$perm" !in still) runCatching { dpm.setPermissionGrantState(admin, pkg, AppScanner.PERM_PREFIX + perm, DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT) }
+            }
+            if (done != before) prefs.edit().putStringSet("perms", done).apply()
+        } catch (e: Throwable) { Log.w("Enforcer", "permissions", e); failures["apps.permissions"] = e.message ?: "Couldn't set app permissions" }
+        try {
+            val want = policy.uninstallBlocked.filter { scanner.isInstalled(it) }.toSet()
+            val before = prefs.getStringSet("ublock", emptySet())!!.toSet()
+            for (pkg in want - before) dpm.setUninstallBlocked(admin, pkg, true)
+            for (pkg in before - want) runCatching { dpm.setUninstallBlocked(admin, pkg, false) }
+            if (want != before) prefs.edit().putStringSet("ublock", want).apply()
+        } catch (e: Throwable) { Log.w("Enforcer", "uninstall block", e); failures["apps.uninstallBlocked"] = e.message ?: "Couldn't protect apps from uninstalling" }
+        try {
+            val want = policy.noMobileData.filter { scanner.isInstalled(it) }.toSet()
+            val before = prefs.getStringSet("nodata", emptySet())!!.toSet()
+            if (want != before) {
+                val refused = dpm.setMeteredDataDisabledPackages(admin, want.toList())
+                refused.forEach { failures["data:$it"] = "Android won't block mobile data for this app" }
+                prefs.edit().putStringSet("nodata", want).apply()
+            }
+        } catch (e: Throwable) { Log.w("Enforcer", "metered", e); failures["apps.noMobileData"] = e.message ?: "Couldn't block mobile data for apps" }
+        return failures
+    }
+
     /** Pauses every app she may not use; un-pauses the rest. */
     private fun applyApps(policy: Policy): Map<String, String> {
         val essential = scanner.essential()
@@ -117,7 +162,7 @@ class Enforcer(private val ctx: Context) {
             val done = mutableSetOf<String>()
             for (pkg in want) {
                 if (dpm.isApplicationHidden(admin, pkg) || dpm.setApplicationHidden(admin, pkg, true)) done += pkg
-                else failures["app:$pkg"] = "Android won't disable this app"
+                else failures["app:$pkg"] = "Android won't hide this app"
             }
             for (pkg in before - want) runCatching { dpm.setApplicationHidden(admin, pkg, false) }
             if (done != before) prefs.edit().putStringSet("disabled", done).apply()
@@ -186,6 +231,7 @@ class Enforcer(private val ctx: Context) {
         runCatching { applyDns("") }
         runCatching { applyVpn("", false) }
         runCatching { applyHomeMode(false, emptySet()) }
+        runCatching { applyPerApp(Policy()) }
         runCatching {
             val prefs = ctx.getSharedPreferences("apps", Context.MODE_PRIVATE)
             prefs.getStringSet("disabled", emptySet())!!.forEach { runCatching { dpm.setApplicationHidden(admin, it, false) } }
@@ -208,8 +254,10 @@ class Enforcer(private val ctx: Context) {
      * Android refuses every uninstall, even the device owner's, while the "uninstalling apps" or
      * "disable, force stop, clear data" locks are on. Lift them for a moment; the next apply puts them back.
      */
-    fun liftUninstallLocks() {
+    fun liftUninstallLocks(pkg: String) {
         for (r in listOf("no_uninstall_apps", "no_control_apps")) runCatching { dpm.clearUserRestriction(admin, r) }
+        runCatching { dpm.setUninstallBlocked(admin, pkg, false) }
+        ctx.getSharedPreferences("apps", Context.MODE_PRIVATE).let { p -> p.edit().putStringSet("ublock", p.getStringSet("ublock", emptySet())!! - pkg).apply() }
     }
 
     fun lockNow() = dpm.lockNow()

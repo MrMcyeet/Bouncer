@@ -14,6 +14,8 @@ import java.io.ByteArrayOutputStream
 
 /** Finds the apps she can open, and which of them must never be paused. */
 class AppScanner(private val ctx: Context) {
+    companion object { const val PERM_PREFIX = "android.permission." }
+
     private val pm = ctx.packageManager
 
     /** Packages that show up in the app drawer. */
@@ -51,13 +53,14 @@ class AppScanner(private val ctx: Context) {
 
     fun info(pkg: String, essential: Boolean): AppInfo? = try {
         // Also finds apps Bouncer has disabled (Android treats those like uninstalled ones).
-        val pi = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong()))
+        val pi = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of((PackageManager.MATCH_UNINSTALLED_PACKAGES or PackageManager.GET_PERMISSIONS).toLong()))
         val ai = pi.applicationInfo ?: return null
         val system = (ai.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
         val removed = (ai.flags and ApplicationInfo.FLAG_INSTALLED) == 0 // gone for this user, not just disabled
         if (removed && !system) return null
         AppInfo(
             removed = removed,
+            permissions = if (removed) emptyMap() else sensitivePermissions(pi),
             label = pm.getApplicationLabel(ai).toString(),
             system = (ai.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0,
             versionName = pi.versionName ?: "",
@@ -66,6 +69,23 @@ class AppScanner(private val ctx: Context) {
             vpn = pkg in vpnApps(),
         )
     } catch (_: PackageManager.NameNotFoundException) { null }
+
+    private val dangerous = HashMap<String, Boolean>()
+
+    /** The app's runtime ("dangerous") Android permissions -> granted right now. Keys drop the "android.permission." prefix. */
+    private fun sensitivePermissions(pi: android.content.pm.PackageInfo): Map<String, Boolean> {
+        val names = pi.requestedPermissions ?: return emptyMap()
+        val flags = pi.requestedPermissionsFlags
+        val out = sortedMapOf<String, Boolean>()
+        for ((i, name) in names.withIndex()) {
+            if (!name.startsWith(PERM_PREFIX)) continue
+            val isDangerous = dangerous.getOrPut(name) {
+                runCatching { pm.getPermissionInfo(name, 0).protection == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS }.getOrDefault(false)
+            }
+            if (isDangerous) out[name.removePrefix(PERM_PREFIX)] = flags != null && (flags[i] and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+        }
+        return out
+    }
 
     /** Apps that declare a VPN service. */
     fun vpnApps(): Set<String> = runCatching {
