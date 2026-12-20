@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircle
@@ -103,10 +105,12 @@ class MainActivity : FragmentActivity() {
         val error by Agent.error.collectAsState()
         var gate by remember { mutableStateOf(false) }
         var showLink by remember { mutableStateOf(true) }
+        var crash by remember { mutableStateOf(io.github.mrmcyeet.bouncer.core.CrashLog.read()) }
         when {
+            crash != null -> CrashScreen(crash!!) { io.github.mrmcyeet.bouncer.core.CrashLog.clear(); crash = null }
             !BouncerFirebase.configured -> Message(Icons.Rounded.Warning, "Not configured", "This copy of Bouncer was built without Firebase settings.")
             !Agent.isOwner -> Message(Icons.Rounded.Warning, "Bouncer isn't in charge yet", "Bouncer only works when it's set up as the device owner. Factory reset the phone and scan the setup QR code from Bouncer Manager.")
-            id == null || policy == null -> if (error != null) Message(Icons.Rounded.CloudOff, "Can't reach Bouncer's server", "Connect to the internet. Bouncer keeps trying.\n\n$error") else CenteredLoading()
+            id == null || policy == null -> if (error != null) Message(Icons.Rounded.CloudOff, "Can't reach Bouncer's server", (if (error!!.contains("PERMISSION_DENIED")) "The server refused this phone. Bouncer keeps trying." else "Connect to the internet. Bouncer keeps trying.") + "\n\n$error") else CenteredLoading()
             unlocked -> {
                 val repo = remember(id) { DeviceRepository(id!!, { id!! }) }
                 if (device?.managerUids.isNullOrEmpty() && showLink) {
@@ -134,6 +138,17 @@ private fun Message(icon: androidx.compose.ui.graphics.vector.ImageVector, title
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.size(8.dp))
         Text(body, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Shown after Bouncer closed unexpectedly, so the cause can be read off the screen. */
+@Composable
+private fun CrashScreen(text: String, onContinue: () -> Unit) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Bouncer hit a problem", style = MaterialTheme.typography.headlineSmall)
+        Text("Send a photo of this screen to whoever set Bouncer up, then tap Continue.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onContinue) { Text("Continue") }
+        Text(text, Modifier.weight(1f).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
     }
 }
 

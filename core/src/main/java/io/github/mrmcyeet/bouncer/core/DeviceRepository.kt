@@ -8,6 +8,7 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import com.google.firebase.firestore.toObject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
@@ -34,13 +35,19 @@ class DeviceRepository(
     val commandsRef = deviceRef.collection("commands")
     val iconsRef = deviceRef.collection("icons")
 
-    fun device(): Flow<DeviceDoc?> = deviceRef.snapshots().map { s -> s.toObject<DeviceDoc>()?.copy(id = s.id) }
-    fun policy(): Flow<Policy> = policyRef.snapshots().map { it.toObject<Policy>() ?: Policy() }
-    fun inventory(): Flow<Inventory> = inventoryRef.snapshots().map { it.toObject<Inventory>() ?: Inventory() }
+    fun device(): Flow<DeviceDoc?> = deviceRef.snapshots().map { s -> s.toObject<DeviceDoc>()?.copy(id = s.id) }.quiet()
+    fun policy(): Flow<Policy> = policyRef.snapshots().map { it.toObject<Policy>() ?: Policy() }.quiet()
+    fun inventory(): Flow<Inventory> = inventoryRef.snapshots().map { it.toObject<Inventory>() ?: Inventory() }.quiet()
     fun requests(): Flow<List<AppRequest>> = requestsRef.orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
-        .snapshots().map { q -> q.documents.mapNotNull { it.toObject<AppRequest>() } }
+        .snapshots().map { q ->
+            // Skip records that only hold a parent's decision (made from the Apps tab) with no request behind them.
+            q.documents.mapNotNull { it.toObject<AppRequest>() }.filter { it.packageName.isNotBlank() }.distinctBy { it.packageName }
+        }.quiet()
     fun commands(): Flow<List<Pair<String, Command>>> = commandsRef.orderBy("createdAt", Query.Direction.DESCENDING).limit(20)
-        .snapshots().map { q -> q.documents.mapNotNull { d -> d.toObject<Command>()?.let { d.id to it } } }
+        .snapshots().map { q -> q.documents.mapNotNull { d -> d.toObject<Command>()?.let { d.id to it } } }.quiet()
+
+    /** A failed listener must never close the app; the screen just keeps its last values. */
+    private fun <T> Flow<T>.quiet(): Flow<T> = catch { CrashLog.record(it) }
 
     private val iconCache = ConcurrentHashMap<String, String>()
     suspend fun icon(pkg: String): String? {

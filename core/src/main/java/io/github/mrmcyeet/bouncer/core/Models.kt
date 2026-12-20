@@ -63,7 +63,8 @@ data class Capabilities(
 data class DeviceStatus(
     val lastSeen: Timestamp? = null,
     val appliedAt: Timestamp? = null,
-    val isDeviceOwner: Boolean = false,
+    // A public field: Firestore would otherwise read a Kotlin "is" property under the name "deviceOwner".
+    @JvmField val isDeviceOwner: Boolean = false,
     /** "inactive", "activating", "active", or an error message. */
     /** Control key -> why it could not be applied. */
     val failures: Map<String, String> = emptyMap(),
@@ -73,6 +74,8 @@ data class DeviceStatus(
     val location: LocationFix? = null,
     /** True while the find-my-phone alarm is going. */
     val alarmOn: Boolean = false,
+    /** Last error that closed Bouncer on the phone, for troubleshooting. */
+    val lastCrash: String = "",
 )
 
 data class LocationFix(

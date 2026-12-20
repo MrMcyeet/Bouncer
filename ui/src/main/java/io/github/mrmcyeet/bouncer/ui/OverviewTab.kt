@@ -103,6 +103,12 @@ fun OverviewTab(ui: DeviceUi, modifier: Modifier) {
                 }
             }
         }
+        if (ui.device.status.lastCrash.isNotBlank()) item(key = "crash") {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text("Bouncer closed unexpectedly on this phone", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                Text(ui.device.status.lastCrash.take(600), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         val failures = ui.device.status.failures
         if (failures.isNotEmpty()) {
             item { SectionTitle("Couldn't apply") }

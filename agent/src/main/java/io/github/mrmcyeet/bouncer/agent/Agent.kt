@@ -17,6 +17,8 @@ import io.github.mrmcyeet.bouncer.core.BouncerFirebase
 import io.github.mrmcyeet.bouncer.core.Command
 import io.github.mrmcyeet.bouncer.core.CommandType
 import io.github.mrmcyeet.bouncer.core.Controls
+import io.github.mrmcyeet.bouncer.core.CrashLog
+import kotlinx.coroutines.CoroutineExceptionHandler
 import io.github.mrmcyeet.bouncer.core.DeviceDoc
 import io.github.mrmcyeet.bouncer.core.DeviceRepository
 import io.github.mrmcyeet.bouncer.core.Pairing
@@ -44,7 +46,8 @@ import java.security.MessageDigest
 object Agent {
     private const val TAG = "Agent"
     private lateinit var ctx: Context
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Background work must never close the app: note the error and carry on.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> CrashLog.record(e) })
     private val prefs: SharedPreferences by lazy { ctx.getSharedPreferences("agent", Context.MODE_PRIVATE) }
     private val enforcer by lazy { Enforcer(ctx) }
     private val scanner by lazy { AppScanner(ctx) }
@@ -100,6 +103,7 @@ object Agent {
         if (enforcer.isOwner) finder.grantSelfPermissions()
         ensureDeviceDoc(uid, repo)
         _deviceId.value = uid
+        runCatching { repo.deviceRef.update("status.lastCrash", CrashLog.read().orEmpty().take(1500)) }
         listen(repo)
         refreshInventory(repo)
         scope.launch { heartbeatLoop(repo) }
@@ -160,21 +164,21 @@ object Agent {
         listeners.forEach { it.remove() }; listeners.clear()
         listeners += repo.policyRef.addSnapshotListener { snap, e ->
             if (e != null) { Log.w(TAG, "policy listen", e); return@addSnapshotListener }
-            _policy.value = snap?.toObject<Policy>() ?: Policy()
+            _policy.value = runCatching { snap?.toObject<Policy>() }.onFailure { CrashLog.record(it) }.getOrNull() ?: Policy()
             scope.launch { applyNow(repo) }
         }
         listeners += repo.deviceRef.addSnapshotListener { snap, _ ->
-            _device.value = snap?.toObject<DeviceDoc>()?.copy(id = snap.id)
+            runCatching { _device.value = snap?.toObject<DeviceDoc>()?.copy(id = snap.id) }.onFailure { CrashLog.record(it) }
         }
         listeners += repo.commandsRef.whereEqualTo("state", "new").addSnapshotListener { snap, e ->
             if (e != null) { Log.w(TAG, "commands listen", e); return@addSnapshotListener }
             snap?.documents?.forEach { d ->
-                val c = d.toObject<Command>() ?: return@forEach
+                val c = runCatching { d.toObject<Command>() }.getOrNull() ?: return@forEach
                 if (handledCommands.add(d.id)) scope.launch { handleCommand(repo, d.id, c) }
             }
         }
         listeners += repo.requestsRef.addSnapshotListener { snap, _ ->
-            val reqs = snap?.documents?.mapNotNull { it.toObject<AppRequest>() } ?: return@addSnapshotListener
+            val reqs = snap?.documents?.mapNotNull { runCatching { it.toObject<AppRequest>() }.getOrNull() } ?: return@addSnapshotListener
             scope.launch { uninstallDenied(reqs) }
         }
     }

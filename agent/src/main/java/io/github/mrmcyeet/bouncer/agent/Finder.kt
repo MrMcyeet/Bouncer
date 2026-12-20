@@ -44,8 +44,12 @@ class Finder(private val ctx: Context) {
         for (p in listOf(
             Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.ACCESS_BACKGROUND_LOCATION, Manifest.permission.POST_NOTIFICATIONS,
-        )) runCatching { dpm.setPermissionGrantState(admin, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
-            .onFailure { Log.w(TAG, "grant $p", it) }
+        )) {
+            // Android posts a "has location access" notice on every grant, so only grant what's missing.
+            if (ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED) continue
+            runCatching { dpm.setPermissionGrantState(admin, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
+                .onFailure { Log.w(TAG, "grant $p", it) }
+        }
     }
 
     /**
