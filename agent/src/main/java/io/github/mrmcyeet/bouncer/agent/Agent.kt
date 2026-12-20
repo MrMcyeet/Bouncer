@@ -306,7 +306,7 @@ object Agent {
                             // Remembered so a removed built-in app stays listed and can be restored.
                             if (scanner.isSystem(pkg)) prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply()
                             repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Uninstalling $label")).await()
-                            enforcer.liftUninstallLocks(pkg); Updater.uninstall(ctx, pkg, label, id)
+                            enforcer.liftUninstallLocks(pkg); Updater.uninstall(ctx, pkg, label, id, builtIn = scanner.isSystem(pkg))
                         }
                     }
                 }

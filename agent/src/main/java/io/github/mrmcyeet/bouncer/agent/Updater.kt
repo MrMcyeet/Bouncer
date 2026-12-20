@@ -120,8 +120,26 @@ object Updater {
         apk.delete()
     }
 
-    fun uninstall(ctx: Context, pkg: String, label: String = pkg, commandId: String? = null) {
-        Log.i(TAG, "uninstalling $pkg")
-        ctx.packageManager.packageInstaller.uninstall(pkg, callback(ctx, "uninstall", pkg, label, commandId).intentSender)
+    /**
+     * [builtIn] apps need Android's "delete system app" mode, which removes the app for this user and leaves
+     * the factory copy alone. It's what `pm uninstall --user 0` (and debloat tools) use; a plain uninstall of a
+     * built-in app ends in DELETE_FAILED_INTERNAL_ERROR. The call that takes this mode only became an official
+     * API in Android 15, so on older phones it may not be reachable and we fall back to the plain one.
+     */
+    fun uninstall(ctx: Context, pkg: String, label: String = pkg, commandId: String? = null, builtIn: Boolean = false) {
+        Log.i(TAG, "uninstalling $pkg builtIn=$builtIn")
+        val installer = ctx.packageManager.packageInstaller
+        val sender = callback(ctx, "uninstall", pkg, label, commandId).intentSender
+        if (builtIn) {
+            try {
+                installer.uninstall(android.content.pm.VersionedPackage(pkg, PackageManager.VERSION_CODE_HIGHEST), DELETE_SYSTEM_APP, sender)
+                return
+            } catch (e: Throwable) { // NoSuchMethodError on phones where it's still a private call
+                Log.w(TAG, "system-app uninstall mode unavailable", e)
+            }
+        }
+        installer.uninstall(pkg, sender)
     }
+
+    private const val DELETE_SYSTEM_APP = 0x4 // PackageManager.DELETE_SYSTEM_APP, not in the public SDK
 }

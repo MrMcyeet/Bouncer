@@ -20,7 +20,9 @@ class InstallResultReceiver : BroadcastReceiver() {
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> Agent.reportCommand(commandId, true, if (install) "Installed $label" else "Uninstalled $label")
             PackageInstaller.STATUS_PENDING_USER_ACTION -> Agent.reportCommand(commandId, false, "Android wants this confirmed on the phone, so it wasn't done silently")
-            else -> Agent.reportCommand(commandId, false, (if (install) "Couldn't install $label" else "Couldn't uninstall $label") + (msg?.let { ": $it" } ?: ""))
+            else -> Agent.reportCommand(commandId, false, (if (install) "Couldn't install $label" else "Couldn't uninstall $label") + (msg?.let { ": $it" } ?: "") +
+                // What a built-in app gives when the phone's Android version won't let a device manager remove it.
+                if (!install && msg?.contains("INTERNAL_ERROR") == true) ". This phone's Android version doesn't let Bouncer remove this built-in app. Hide it instead." else "")
         }
     }
 }
