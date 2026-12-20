@@ -118,7 +118,6 @@ class ScreenshotTest {
     @Test fun apps() = deviceTab("5-apps", 1)
     @Test fun appDetails() = deviceTab("9-app-details", 1) { rule.onNodeWithText("Camera").performClick() }
     @Test fun disableBuiltIn() = deviceTab("14-disable-built-in-app", 1) {
-        rule.onNodeWithText("System apps").performClick()
         rule.onNodeWithText("Phone Maker Extras").performClick()
     }
     @Test fun installProgress() {

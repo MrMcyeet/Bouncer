@@ -204,6 +204,14 @@ class Enforcer(private val ctx: Context) {
         if (scanner.isRemovedSystem(pkg)) dpm.installExistingPackage(admin, pkg)
     }
 
+    /**
+     * Android refuses every uninstall, even the device owner's, while the "uninstalling apps" or
+     * "disable, force stop, clear data" locks are on. Lift them for a moment; the next apply puts them back.
+     */
+    fun liftUninstallLocks() {
+        for (r in listOf("no_uninstall_apps", "no_control_apps")) runCatching { dpm.clearUserRestriction(admin, r) }
+    }
+
     fun lockNow() = dpm.lockNow()
     fun reboot() = dpm.reboot(admin)
 

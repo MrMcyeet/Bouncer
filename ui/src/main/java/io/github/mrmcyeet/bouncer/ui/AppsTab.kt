@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -49,13 +47,10 @@ import io.github.mrmcyeet.bouncer.core.AppState
 
 private data class Item(val pkg: String, val label: String, val system: Boolean, val essential: Boolean, val installed: Boolean, val state: String, val version: String = "", val removed: Boolean = false)
 
-private enum class Filter(val label: String) { ALL("All"), ALLOWED("Allowed"), BLOCKED("Blocked"), PENDING("Waiting") }
 
 @Composable
 fun AppsTab(ui: DeviceUi, modifier: Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
-    var showSystem by rememberSaveable { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<Item?>(null) }
     var job by remember { mutableStateOf<InstallJob?>(null) }
@@ -71,18 +66,16 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
     val gone = ui.policy.apps.filter { it.value == AppState.DISABLED && it.key !in ui.inventory.apps }.keys.map {
         Item(it, it, true, false, false, AppState.DISABLED)
     }
+    // One list with everything: waiting apps first, then the rest by name, then disabled, then removed.
+    fun rank(it: Item) = when {
+        it.removed -> 3
+        it.state == AppState.DISABLED -> 2
+        it.state == AppState.PENDING && !it.essential -> 0
+        else -> 1
+    }
     val rows = (installed + asked + gone)
-        .filter { showSystem || !it.system || (it.state == AppState.PENDING && !it.removed) }
         .filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
-        .filter {
-            when (filter) {
-                Filter.ALL -> true
-                Filter.ALLOWED -> it.state == AppState.ALLOWED
-                Filter.BLOCKED -> it.state == AppState.BLOCKED || it.state == AppState.DISABLED
-                Filter.PENDING -> it.state == AppState.PENDING
-            }
-        }
-        .sortedWith(compareBy<Item> { it.state != AppState.PENDING }.thenBy { it.label.lowercase() })
+        .sortedWith(compareBy<Item> { rank(it) }.thenBy { it.label.lowercase() })
 
     LazyColumn(modifier.fillMaxWidth()) {
         item {
@@ -93,14 +86,8 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
             )
         }
         item {
-            LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(Filter.entries) { f -> FilterChip(filter == f, { filter = f }, label = { Text(f.label) }) }
-                item { FilterChip(showSystem, { showSystem = !showSystem }, label = { Text("System apps") }) }
-            }
-        }
-        item {
             Text(
-                "Only allowed apps can be opened. New installs wait for your approval; Play Store updates to allowed apps still install. Tap an app to uninstall it, or to disable a built-in app.",
+                "Only allowed apps can be opened. New installs wait for your approval; Play Store updates to allowed apps still install. Tap an app to uninstall it, or to disable or remove a built-in app. Disabled and removed apps are at the bottom.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
@@ -111,7 +98,7 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
                 Text("  Install an app on this phone")
             }
         }
-        if (rows.isEmpty()) item { EmptyState(Icons.Rounded.SearchOff, "No apps here", "Try another filter or search.") }
+        if (rows.isEmpty()) item { EmptyState(Icons.Rounded.SearchOff, "No apps here", "Try another search.") }
         items(rows, key = { it.pkg }) { r -> AppRow(ui, r) { details = r } }
         item { Spacer(Modifier.size(24.dp)) }
     }

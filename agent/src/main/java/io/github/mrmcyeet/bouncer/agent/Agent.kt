@@ -222,7 +222,7 @@ object Agent {
         for (r in reqs) {
             if (r.status != AppState.BLOCKED || r.source != "install") continue
             if (!scanner.isInstalled(r.packageName) || scanner.isSystem(r.packageName)) continue
-            Updater.uninstall(ctx, r.packageName)
+            enforcer.liftUninstallLocks(); Updater.uninstall(ctx, r.packageName)
         }
     }
 
@@ -276,6 +276,9 @@ object Agent {
     }
 
     /** Called when Android reports how a silent install or uninstall ended. */
+    /** An install or uninstall finished: put any lifted locks back and refresh the app list. */
+    fun afterPackageWork() { onPackagesChanged() }
+
     fun reportCommand(commandId: String, ok: Boolean, result: String) {
         val uid = BouncerFirebase.auth.currentUser?.uid ?: return
         val r = DeviceRepository(uid, { uid })
@@ -301,7 +304,7 @@ object Agent {
                             // Remembered so a removed built-in app stays listed and can be restored.
                             if (scanner.isSystem(pkg)) prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply()
                             repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Uninstalling $label")).await()
-                            Updater.uninstall(ctx, pkg, label, id)
+                            enforcer.liftUninstallLocks(); Updater.uninstall(ctx, pkg, label, id)
                         }
                     }
                 }

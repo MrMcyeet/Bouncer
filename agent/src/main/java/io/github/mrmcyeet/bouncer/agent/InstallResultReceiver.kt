@@ -14,8 +14,9 @@ class InstallResultReceiver : BroadcastReceiver() {
         val label = intent.getStringExtra("label") ?: intent.getStringExtra("pkg") ?: "app"
         val install = intent.action == "install"
         Log.i("InstallResult", "${intent.action} ${intent.getStringExtra("pkg")}: $status $msg")
-        val commandId = intent.getStringExtra("commandId") ?: return
         Agent.init(context)
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) Agent.afterPackageWork()
+        val commandId = intent.getStringExtra("commandId") ?: return
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> Agent.reportCommand(commandId, true, if (install) "Installed $label" else "Uninstalled $label")
             PackageInstaller.STATUS_PENDING_USER_ACTION -> Agent.reportCommand(commandId, false, "Android wants this confirmed on the phone, so it wasn't done silently")
