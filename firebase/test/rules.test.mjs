@@ -11,6 +11,8 @@ await t('A creates enroll code', assertSucceeds(setDoc(doc(A, 'pairing/ENROLLCOD
 await t('A cannot create code as B', assertFails(setDoc(doc(A, 'pairing/FORGED0001'), { deviceId: '', createdBy: 'parentB', createdByEmail: '', expiresAt: future })));
 await t('anon cannot read code', assertFails(getDoc(doc(anon, 'pairing/ENROLLCODE1'))));
 await t('C cannot list codes', assertFails(getDocs(collection(C, 'pairing'))));
+await t('new phone can check for its own record before it exists', assertSucceeds(getDoc(doc(P, 'devices/phone1'))));
+await t('stranger cannot probe a missing record', assertFails(getDoc(doc(C, 'devices/phone1'))));
 await t('phone cannot claim B as manager with A code', assertFails(setDoc(doc(P, 'devices/phone1'), { deviceUid: 'phone1', managerUids: ['parentB'], managerEmails: {}, enrollCode: 'ENROLLCODE1' })));
 await t('phone cannot register under other id', assertFails(setDoc(doc(P, 'devices/other'), { deviceUid: 'phone1', managerUids: [], enrollCode: '' })));
 await t('phone registers linked to A', assertSucceeds(setDoc(doc(P, 'devices/phone1'), { deviceUid: 'phone1', managerUids: ['parentA'], managerEmails: { parentA: 'a@x' }, enrollCode: 'ENROLLCODE1', name: 'A53', status: {} })));
