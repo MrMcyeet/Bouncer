@@ -69,7 +69,7 @@ fun AppsTab(ui: DeviceUi, modifier: Modifier) {
     }
     // Disabled apps the phone no longer lists, so they can always be switched back on.
     val gone = ui.policy.apps.filter { it.value == AppState.DISABLED && it.key !in ui.inventory.apps }.keys.map {
-        Item(it, it, true, false, true, AppState.DISABLED)
+        Item(it, it, true, false, false, AppState.DISABLED)
     }
     val rows = (installed + asked + gone)
         .filter { showSystem || !it.system || it.state == AppState.PENDING }
@@ -211,6 +211,7 @@ private fun AppRow(ui: DeviceUi, r: Item, onClick: () -> Unit) {
             Text(
                 when {
                     r.essential -> "Always allowed (needed by the phone)"
+                    !r.installed && r.state == AppState.DISABLED -> "Disabled · no longer on the phone"
                     !r.installed -> "Not installed yet"
                     r.state == AppState.PENDING -> "Waiting for approval"
                     r.state == AppState.DISABLED -> "Disabled · hidden and not running"

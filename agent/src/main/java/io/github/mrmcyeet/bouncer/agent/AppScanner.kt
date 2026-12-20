@@ -53,6 +53,7 @@ class AppScanner(private val ctx: Context) {
         // Also finds apps Bouncer has disabled (Android treats those like uninstalled ones).
         val pi = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong()))
         val ai = pi.applicationInfo ?: return null
+        if ((ai.flags and ApplicationInfo.FLAG_INSTALLED) == 0) return null // removed from the phone, not just disabled
         AppInfo(
             label = pm.getApplicationLabel(ai).toString(),
             system = (ai.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0,
@@ -69,8 +70,14 @@ class AppScanner(private val ctx: Context) {
             .map { it.serviceInfo.packageName }.toSet()
     }.getOrDefault(emptySet())
 
+    /**
+     * [includeDisabled] also counts apps Bouncer has disabled. It does not count built-in apps that were
+     * removed for this user (for example with adb or a debloat tool): Android still knows those, but there
+     * is nothing left to disable.
+     */
     fun isInstalled(pkg: String, includeDisabled: Boolean = false): Boolean = try {
-        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(if (includeDisabled) PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong() else 0)); true
+        if (!includeDisabled) { pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)); true }
+        else (pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong())).flags and ApplicationInfo.FLAG_INSTALLED) != 0
     } catch (_: PackageManager.NameNotFoundException) { false }
 
     fun isSystem(pkg: String): Boolean = try {
