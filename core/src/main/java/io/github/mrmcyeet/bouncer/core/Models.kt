@@ -44,6 +44,8 @@ data class Policy(
     val webNoiseHosts: List<String> = emptyList(),
     /** Hide Google's AI Mode button in Chrome's address bar and new tab page (Chrome policy AIModeSettings = 1). */
     val chromeAiModeOff: Boolean = false,
+    /** Turn off Gemini in Chrome, e.g. "Ask Gemini" in the menu (Chrome policy GeminiSettings = 1). */
+    val chromeGeminiOff: Boolean = false,
     /** Chrome's URLBlocklist policy: addresses Chrome refuses to open, in Chrome's blocklist format. */
     val chromeBlockedUrls: List<String> = emptyList(),
     /** Uninstall an app automatically when its install request is denied. */

@@ -60,7 +60,7 @@ class Enforcer(private val ctx: Context) {
         failures += applyPerApp(policy)
         applyDns(policy.dnsHost)?.let { failures[Controls.FAIL_DNS] = it }
         applyVpn(policy.vpnPackage, policy.vpnLockdown)?.let { failures[Controls.FAIL_VPN] = it }
-        applyChrome(policy.chromeAiModeOff, policy.chromeBlockedUrls)?.let { failures[Controls.FAIL_CHROME] = it }
+        applyChrome(policy.chromeAiModeOff, policy.chromeGeminiOff, policy.chromeBlockedUrls)?.let { failures[Controls.FAIL_CHROME] = it }
         return failures
     }
 
@@ -96,17 +96,18 @@ class Enforcer(private val ctx: Context) {
 
     /**
      * Sends Chrome its enterprise policies as app restrictions (Chrome reads them live; chrome://policy shows them).
-     * AIModeSettings needs Chrome 138 or newer.
+     * AIModeSettings needs Chrome 138 or newer; GeminiSettings needs Chrome 149 on Android.
      */
-    private fun applyChrome(aiModeOff: Boolean, blocked: List<String>): String? = try {
+    private fun applyChrome(aiModeOff: Boolean, geminiOff: Boolean, blocked: List<String>): String? = try {
         val wanted = Bundle().apply {
             if (aiModeOff) putInt("AIModeSettings", 1)
+            if (geminiOff) { putInt("GeminiSettings", 1); putInt("GeminiActOnWebSettings", 1) }
             val urls = blocked.map { it.trim() }.filter { it.isNotEmpty() }
             if (urls.isNotEmpty()) putStringArray("URLBlocklist", urls.toTypedArray())
         }
         val current = dpm.getApplicationRestrictions(admin, CHROME)
         val same = current.keySet() == wanted.keySet() &&
-            current.getInt("AIModeSettings", 0) == wanted.getInt("AIModeSettings", 0) &&
+            listOf("AIModeSettings", "GeminiSettings", "GeminiActOnWebSettings").all { current.getInt(it, 0) == wanted.getInt(it, 0) } &&
             current.getStringArray("URLBlocklist").orEmpty().toList() == wanted.getStringArray("URLBlocklist").orEmpty().toList()
         if (!same) dpm.setApplicationRestrictions(admin, CHROME, wanted)
         null
@@ -252,7 +253,7 @@ class Enforcer(private val ctx: Context) {
     fun releaseAll() {
         runCatching { applyDns("") }
         runCatching { applyVpn("", false) }
-        runCatching { applyChrome(false, emptyList()) }
+        runCatching { applyChrome(false, false, emptyList()) }
         runCatching { applyHomeMode(false, emptySet()) }
         runCatching { applyPerApp(Policy()) }
         runCatching {

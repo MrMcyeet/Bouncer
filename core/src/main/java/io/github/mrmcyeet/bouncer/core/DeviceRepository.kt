@@ -145,6 +145,7 @@ class DeviceRepository(
     suspend fun setDns(host: String) = mergePolicy(mapOf("dnsHost" to host.trim().lowercase()))
     suspend fun setVpn(pkg: String, lockdown: Boolean) = mergePolicy(mapOf("vpnPackage" to pkg, "vpnLockdown" to lockdown))
     suspend fun setChromeAiModeOff(off: Boolean) = mergePolicy(mapOf("chromeAiModeOff" to off))
+    suspend fun setChromeGeminiOff(off: Boolean) = mergePolicy(mapOf("chromeGeminiOff" to off))
     suspend fun setChromeBlockedUrls(urls: List<String>) = mergePolicy(mapOf("chromeBlockedUrls" to urls))
     suspend fun setUninstallDenied(value: Boolean) = mergePolicy(mapOf("uninstallDenied" to value))
     suspend fun setBiometricUnlock(value: Boolean) = mergePolicy(mapOf("biometricUnlock" to value))

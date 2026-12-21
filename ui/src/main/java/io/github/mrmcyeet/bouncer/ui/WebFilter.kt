@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -222,8 +223,18 @@ fun ChromeCard(ui: DeviceUi) {
             },
             headlineContent = { Text("Hide the AI Mode button") },
             supportingContent = { Text("Removes AI Mode from Chrome's address bar and new tab page. Needs Chrome 138 or newer.") },
-            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+            leadingContent = { Icon(Icons.Rounded.Search, null) },
             trailingContent = { Switch(p.chromeAiModeOff, onCheckedChange = null) },
+            colors = clear,
+        )
+        ListItem(
+            modifier = Modifier.toggleable(p.chromeGeminiOff, role = Role.Switch) { v ->
+                ui.act(if (v) "Turning off Gemini in Chrome" else "Turning on Gemini in Chrome") { ui.repo.setChromeGeminiOff(v) }
+            },
+            headlineContent = { Text("Turn off Gemini in Chrome") },
+            supportingContent = { Text("Removes \"Ask Gemini\" from Chrome's menu and stops Gemini acting on pages. Needs Chrome 149 or newer.") },
+            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
+            trailingContent = { Switch(p.chromeGeminiOff, onCheckedChange = null) },
             colors = clear,
         )
         ListItem(
