@@ -18,7 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class WebWatcher : AccessibilityService() {
 
-    // Cromite (Chromium-based) shows the address in an editable "url_bar".
+    // Chrome shows the address in an editable "url_bar".
     private val urlBarIds = listOf("url_bar")
 
     private var lastHost = ""
@@ -147,7 +147,7 @@ class WebWatcher : AccessibilityService() {
 
     companion object {
         private const val TAG = "WebWatcher"
-        /** The one browser Bouncer reads (Cromite, by the parent's choice). Not surfaced in the UI. */
-        val BROWSERS = setOf("org.cromite.cromite")
+        /** The one browser Bouncer reads (Chrome, by the parent's choice). Keep in step with packageNames in res/xml/web_watcher_config.xml. */
+        val BROWSERS = setOf("com.android.chrome")
     }
 }
