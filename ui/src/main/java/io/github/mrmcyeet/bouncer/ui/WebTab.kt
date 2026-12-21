@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -135,8 +137,22 @@ internal fun visitStarts(times: List<Long>): List<Long> {
 
 private val BrowsePage.millis get() = at?.toDate()?.time
 
+/** The Web tab: Chrome's settings, with the browsing log one tap away. */
 @Composable
-fun WebTab(ui: DeviceUi, modifier: Modifier) {
+fun WebTab(ui: DeviceUi, modifier: Modifier, startOnLog: Boolean = false) {
+    var showLog by rememberSaveable { mutableStateOf(startOnLog) }
+    if (!showLog) { ChromePage(ui, modifier) { showLog = true }; return }
+    BackHandler { showLog = false }
+    Column(modifier) {
+        TextButton(onClick = { showLog = false }, Modifier.padding(horizontal = 8.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null); Spacer(Modifier.size(8.dp)); Text("Web")
+        }
+        BrowsingLog(ui, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun BrowsingLog(ui: DeviceUi, modifier: Modifier) {
     val pages by remember(ui.repo) { ui.repo.browsing() }.collectAsState(initial = emptyList())
     WebContent(
         pages = pages,

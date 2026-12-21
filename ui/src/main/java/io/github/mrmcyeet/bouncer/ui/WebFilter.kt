@@ -8,15 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -187,100 +182,3 @@ private fun VpnDialog(ui: DeviceUi, onDismiss: () -> Unit) {
     )
 }
 
-/** Chrome blocklist entries that cover Google's AI Mode pages. */
-val aiModeAddresses = listOf("google.com/search?udm=50", "google.com/ai")
-
-@Composable
-fun ChromeCard(ui: DeviceUi) {
-    var editing by remember { mutableStateOf(false) }
-    val p = ui.policy
-    val chrome = ui.inventory.apps["com.android.chrome"]?.takeIf { !it.removed }
-    val on = MaterialTheme.colorScheme.onSecondaryContainer
-    val clear = ListItemDefaults.colors(containerColor = Color.Transparent, headlineColor = on, supportingColor = on, leadingIconColor = on, trailingIconColor = on)
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        ListItem(
-            headlineContent = { Text("Chrome") },
-            supportingContent = {
-                Column {
-                    Text(
-                        if (chrome == null) "Chrome isn't on the phone. These settings wait for it."
-                        else if (chrome.versionName.isBlank()) "Settings Chrome takes from Bouncer." else "Settings Chrome takes from Bouncer. Chrome ${chrome.versionName}.",
-                    )
-                    ui.device.status.failures[Controls.FAIL_CHROME]?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                }
-            },
-            leadingContent = { ShapeBadge(Icons.Rounded.Language, 40.dp, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.primary) },
-            colors = clear,
-        )
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-        ListItem(
-            modifier = Modifier.toggleable(p.chromeAiModeOff, role = Role.Switch) { v ->
-                ui.act(if (v) "Hiding AI Mode button" else "Showing AI Mode button") { ui.repo.setChromeAiModeOff(v) }
-            },
-            headlineContent = { Text("Hide the AI Mode button") },
-            supportingContent = { Text("Removes AI Mode from Chrome's address bar and new tab page. Needs Chrome 138 or newer.") },
-            leadingContent = { Icon(Icons.Rounded.Search, null) },
-            trailingContent = { Switch(p.chromeAiModeOff, onCheckedChange = null) },
-            colors = clear,
-        )
-        ListItem(
-            modifier = Modifier.toggleable(p.chromeGeminiOff, role = Role.Switch) { v ->
-                ui.act(if (v) "Turning off Gemini in Chrome" else "Turning on Gemini in Chrome") { ui.repo.setChromeGeminiOff(v) }
-            },
-            headlineContent = { Text("Turn off Gemini in Chrome") },
-            supportingContent = { Text("Removes \"Ask Gemini\" from Chrome's menu and stops Gemini acting on pages. Needs Chrome 149 or newer.") },
-            leadingContent = { Icon(Icons.Rounded.AutoAwesome, null) },
-            trailingContent = { Switch(p.chromeGeminiOff, onCheckedChange = null) },
-            colors = clear,
-        )
-        ListItem(
-            modifier = Modifier.clickable { editing = true },
-            headlineContent = { Text("Blocked addresses") },
-            supportingContent = {
-                Text(
-                    when (p.chromeBlockedUrls.size) {
-                        0 -> "None"
-                        else -> p.chromeBlockedUrls.joinToString(" · ")
-                    },
-                    maxLines = 3,
-                )
-            },
-            leadingContent = { Icon(Icons.Rounded.Block, null) },
-            colors = clear,
-        )
-    }
-    if (editing) BlockedAddressesDialog(ui) { editing = false }
-}
-
-@Composable
-private fun BlockedAddressesDialog(ui: DeviceUi, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(ui.policy.chromeBlockedUrls.joinToString("\n")) }
-    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Block, null) },
-        title = { Text("Blocked addresses") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Chrome refuses to open these. One per line. \"google.com/ai\" blocks that page and everything under it, on google.com and its subdomains. Add \"?name=value\" to block only addresses carrying that part.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Addresses") }, minLines = 3)
-                if (aiModeAddresses.any { it !in lines }) TextButton(onClick = {
-                    text = (lines + aiModeAddresses.filter { it !in lines }).joinToString("\n")
-                }) { Text("Add Google AI Mode addresses") }
-                Text(
-                    "Only Chrome follows this list. Other browsers and the Google app don't.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-        },
-        confirmButton = { Button(onClick = { ui.act("Blocked addresses sent") { ui.repo.setChromeBlockedUrls(lines) }; onDismiss() }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}

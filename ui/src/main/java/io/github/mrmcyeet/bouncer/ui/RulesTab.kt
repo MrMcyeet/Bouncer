@@ -66,7 +66,6 @@ fun RulesTab(ui: DeviceUi, modifier: Modifier) {
     val byCat = shown.groupBy { it.category }
     LazyColumn(modifier.fillMaxWidth()) {
         item { WebFilterCard(ui) }
-        item { ChromeCard(ui) }
         item {
             Text(
                 "Switch something on to let her change it. Everything switched off is locked.",

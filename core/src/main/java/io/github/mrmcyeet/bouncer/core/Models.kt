@@ -42,11 +42,14 @@ data class Policy(
     val webLog: Boolean = false,
     /** Hosts the parent marked as noise, hidden from the log by default. */
     val webNoiseHosts: List<String> = emptyList(),
-    /** Hide Google's AI Mode button in Chrome's address bar and new tab page (Chrome policy AIModeSettings = 1). */
+    /**
+     * Chrome enterprise policies sent to Chrome on the phone: policy name -> value (Boolean, number, text,
+     * or a list of text). Policies Chrome wants as a dictionary are kept as JSON text. Missing = not set.
+     */
+    val chrome: Map<String, Any> = emptyMap(),
+    /** Older switches from 0.6.2/0.6.3, folded into [chromeSettings]. */
     val chromeAiModeOff: Boolean = false,
-    /** Turn off Gemini in Chrome, e.g. "Ask Gemini" in the menu (Chrome policy GeminiSettings = 1). */
     val chromeGeminiOff: Boolean = false,
-    /** Chrome's URLBlocklist policy: addresses Chrome refuses to open, in Chrome's blocklist format. */
     val chromeBlockedUrls: List<String> = emptyList(),
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
@@ -58,6 +61,16 @@ data class Policy(
     val updatedAt: Timestamp? = null,
     val updatedBy: String = "",
 )
+
+/** Every Chrome policy in force: [Policy.chrome] plus the older switches it doesn't already cover. */
+fun Policy.chromeSettings(): Map<String, Any> {
+    val all = LinkedHashMap<String, Any>()
+    if (chromeAiModeOff) all["AIModeSettings"] = 1L
+    if (chromeGeminiOff) { all["GeminiSettings"] = 1L; all["GeminiActOnWebSettings"] = 1L }
+    if (chromeBlockedUrls.isNotEmpty()) all["URLBlocklist"] = chromeBlockedUrls
+    all.putAll(chrome)
+    return all
+}
 
 /** The root device document: devices/{id}. */
 data class DeviceDoc(

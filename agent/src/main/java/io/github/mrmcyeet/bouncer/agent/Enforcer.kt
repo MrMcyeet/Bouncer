@@ -10,6 +10,7 @@ import io.github.mrmcyeet.bouncer.core.Control
 import io.github.mrmcyeet.bouncer.core.ControlKind
 import io.github.mrmcyeet.bouncer.core.Controls
 import io.github.mrmcyeet.bouncer.core.Policy
+import io.github.mrmcyeet.bouncer.core.chromeSettings
 
 /** Turns a [Policy] into actual Android settings. */
 class Enforcer(private val ctx: Context) {
@@ -60,7 +61,7 @@ class Enforcer(private val ctx: Context) {
         failures += applyPerApp(policy)
         applyDns(policy.dnsHost)?.let { failures[Controls.FAIL_DNS] = it }
         applyVpn(policy.vpnPackage, policy.vpnLockdown)?.let { failures[Controls.FAIL_VPN] = it }
-        applyChrome(policy.chromeAiModeOff, policy.chromeGeminiOff, policy.chromeBlockedUrls)?.let { failures[Controls.FAIL_CHROME] = it }
+        applyChrome(policy.chromeSettings())?.let { failures[Controls.FAIL_CHROME] = it }
         return failures
     }
 
@@ -95,23 +96,27 @@ class Enforcer(private val ctx: Context) {
     } catch (e: Throwable) { Log.w("Enforcer", "vpn", e); e.message ?: "Couldn't set the VPN" }
 
     /**
-     * Sends Chrome its enterprise policies as app restrictions (Chrome reads them live; chrome://policy shows them).
-     * AIModeSettings needs Chrome 138 or newer; GeminiSettings needs Chrome 149 on Android.
+     * Sends Chrome its enterprise policies as app restrictions. Chrome reads them live, and chrome://policy
+     * on the phone shows what it received. A policy Chrome's version doesn't know is ignored by Chrome.
      */
-    private fun applyChrome(aiModeOff: Boolean, geminiOff: Boolean, blocked: List<String>): String? = try {
-        val wanted = Bundle().apply {
-            if (aiModeOff) putInt("AIModeSettings", 1)
-            if (geminiOff) { putInt("GeminiSettings", 1); putInt("GeminiActOnWebSettings", 1) }
-            val urls = blocked.map { it.trim() }.filter { it.isNotEmpty() }
-            if (urls.isNotEmpty()) putStringArray("URLBlocklist", urls.toTypedArray())
+    private fun applyChrome(settings: Map<String, Any>): String? = try {
+        val wanted = Bundle()
+        for ((name, v) in settings) when (v) {
+            is Boolean -> wanted.putBoolean(name, v)
+            is Number -> wanted.putInt(name, v.toInt())
+            is String -> if (v.isNotBlank()) wanted.putString(name, v)
+            is List<*> -> v.map { it.toString().trim() }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { wanted.putStringArray(name, it.toTypedArray()) }
         }
-        val current = dpm.getApplicationRestrictions(admin, CHROME)
-        val same = current.keySet() == wanted.keySet() &&
-            listOf("AIModeSettings", "GeminiSettings", "GeminiActOnWebSettings").all { current.getInt(it, 0) == wanted.getInt(it, 0) } &&
-            current.getStringArray("URLBlocklist").orEmpty().toList() == wanted.getStringArray("URLBlocklist").orEmpty().toList()
-        if (!same) dpm.setApplicationRestrictions(admin, CHROME, wanted)
+        if (describe(dpm.getApplicationRestrictions(admin, CHROME)) != describe(wanted)) dpm.setApplicationRestrictions(admin, CHROME, wanted)
         null
     } catch (e: Throwable) { Log.w("Enforcer", "chrome", e); e.message ?: "Couldn't send Chrome its settings" }
+
+    /** A bundle's contents as text, so two can be compared. */
+    @Suppress("DEPRECATION")
+    private fun describe(b: Bundle) = b.keySet().sorted().joinToString("\n") { k ->
+        val v = b.get(k)
+        "$k=" + if (v is Array<*>) v.joinToString("\u0001") else v.toString()
+    }
 
     private fun applyControl(c: Control, on: Boolean): String? = when (c.kind) {
         ControlKind.USER_RESTRICTION -> {
@@ -253,7 +258,7 @@ class Enforcer(private val ctx: Context) {
     fun releaseAll() {
         runCatching { applyDns("") }
         runCatching { applyVpn("", false) }
-        runCatching { applyChrome(false, false, emptyList()) }
+        runCatching { applyChrome(emptyMap()) }
         runCatching { applyHomeMode(false, emptySet()) }
         runCatching { applyPerApp(Policy()) }
         runCatching {
