@@ -130,5 +130,19 @@
             android:name=".AgentService"
             android:exported="false"
             android:foregroundServiceType="systemExempted" />
+
+        <!-- Web-activity log. Enabled once by hand in Accessibility settings; a device owner can't turn it on silently. -->
+        <service
+            android:name=".WebWatcher"
+            android:exported="false"
+            android:label="@string/web_log_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/web_watcher_config" />
+        </service>
     </application>
 </manifest>

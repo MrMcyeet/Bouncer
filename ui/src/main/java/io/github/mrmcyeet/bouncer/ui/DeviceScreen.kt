@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -105,6 +106,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     OVERVIEW("Overview", Icons.Rounded.Dashboard),
     APPS("Apps", Icons.Rounded.Apps),
     RULES("Settings", Icons.Rounded.Tune),
+    WEB("Web", Icons.Rounded.Language),
     MORE("More", Icons.Rounded.MoreHoriz),
 }
 
@@ -173,6 +175,7 @@ fun DeviceScreenContent(
             Tab.OVERVIEW -> OverviewTab(ui, m)
             Tab.APPS -> AppsTab(ui, m)
             Tab.RULES -> RulesTab(ui, m)
+            Tab.WEB -> WebTab(ui, m)
             Tab.MORE -> MoreTab(ui, m)
         }
     }

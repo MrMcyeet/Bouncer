@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.util.CustomClassMapper
 import io.github.mrmcyeet.bouncer.core.AppInfo
 import io.github.mrmcyeet.bouncer.core.AppRequest
+import io.github.mrmcyeet.bouncer.core.BrowsePage
 import io.github.mrmcyeet.bouncer.core.Capabilities
 import io.github.mrmcyeet.bouncer.core.Command
 import io.github.mrmcyeet.bouncer.core.DeviceDoc
@@ -31,7 +32,7 @@ class ModelMappingTest {
             "name" to "moto g", "deviceUid" to "u1", "managerUids" to listOf("p1"), "managerEmails" to mapOf("p1" to "a@x"),
             "enrollCode" to "CODE", "joinCode" to "J", "createdAt" to null,
             "status" to mapOf(
-                "isDeviceOwner" to true, "failures" to mapOf("x" to "y"), "alarmOn" to false, "batteryPercent" to 80L,
+                "isDeviceOwner" to true, "failures" to mapOf("x" to "y"), "alarmOn" to false, "webLogOn" to true, "batteryPercent" to 80L,
                 "lastSeen" to now, "appliedAt" to null,
                 "location" to mapOf("lat" to 1.5, "lng" to 2.5, "accuracyMeters" to 12.0, "at" to now),
             ),
@@ -61,12 +62,13 @@ class ModelMappingTest {
     }
 
     @Test fun roundTrips() {
-        roundTrip(Policy(controls = mapOf("a" to true), apps = mapOf("b" to "blocked"), appPermissions = mapOf("a.b" to mapOf("CAMERA" to "grant")), uninstallBlocked = listOf("a.b"), noMobileData = listOf("c.d"), pinHash = "h", biometricUnlock = true, updatedAt = now))
+        roundTrip(Policy(controls = mapOf("a" to true), apps = mapOf("b" to "blocked"), appPermissions = mapOf("a.b" to mapOf("CAMERA" to "grant")), uninstallBlocked = listOf("a.b"), noMobileData = listOf("c.d"), webLog = true, webNoiseHosts = listOf("x.com"), pinHash = "h", biometricUnlock = true, updatedAt = now))
         roundTrip(DeviceDoc(name = "n", sdkInt = 3, capabilities = Capabilities(listOf("a"), true),
-            status = DeviceStatus(now, now, true, mapOf("a" to "b"), 5, 2, null, true, "trace")))
+            status = DeviceStatus(lastSeen = now, appliedAt = now, isDeviceOwner = true, failures = mapOf("a" to "b"), batteryPercent = 5, pendingCount = 2, location = null, alarmOn = true, webLogOn = true, lastCrash = "trace")))
         roundTrip(Inventory(mapOf("a.b" to AppInfo("L", true, "1", 5L, true, true, true)), now))
         roundTrip(AppRequest("p", "l", "ask", "n", "allowed", now, "d", now))
         roundTrip(Command("lock", "a", "c", now, "done", "r"))
         roundTrip(Pairing("d", "c", "e", now))
+        roundTrip(BrowsePage("youtube.com", "https://youtube.com/", "Home", now))
     }
 }

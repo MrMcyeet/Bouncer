@@ -121,6 +121,26 @@ class ScreenshotTest {
     @Test fun disableBuiltIn() = deviceTab("14-disable-built-in-app", 1) {
         rule.onNodeWithText("Phone Maker Extras").performClick()
     }
+    @Test fun webLog() {
+        val now = 1_700_000_000_000L
+        fun page(host: String, title: String, minsAgo: Long) =
+            io.github.mrmcyeet.bouncer.core.BrowsePage(host, "https://$host/", title, com.google.firebase.Timestamp(java.util.Date(now - minsAgo * 60_000)))
+        val pages = listOf(
+            page("youtube.com", "Home - YouTube", 3), page("youtube.com", "Some video - YouTube", 12),
+            page("youtube.com", "Another video - YouTube", 40), page("en.wikipedia.org", "Octopus - Wikipedia", 55),
+            page("roblox.com", "Roblox", 70), page("roblox.com", "Games - Roblox", 73),
+            page("discord.com", "Discord", 90), page("google.com", "cute cat videos - Google Search", 95),
+            page("doubleclick.net", "", 96), page("app-measurement.com", "", 97),
+        )
+        rule.setContent {
+            BouncerTheme { Surface(Modifier.fillMaxSize()) {
+                io.github.mrmcyeet.bouncer.ui.WebContent(pages = pages, noiseHosts = emptySet(), logOn = true, logActive = true, now = now)
+            } }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("$out/17-web-log.png")
+    }
+
     @Test fun installProgress() {
         rule.mainClock.autoAdvance = false // the progress bar's wave never stops moving
         rule.setContent {
@@ -149,14 +169,14 @@ class ScreenshotTest {
     }
 
     @Test fun findPhone() = deviceTab("10-find-phone", 0) { rule.onNodeWithText("Find phone", substring = true).performClick() }
-    @Test fun wifiRow() = deviceTab("11-more-wifi", 3) { rule.onNodeWithText("Add a Wi‑Fi network").performScrollTo() }
+    @Test fun wifiRow() = deviceTab("11-more-wifi", 4) { rule.onNodeWithText("Add a Wi‑Fi network").performScrollTo() }
     @Test fun dnsDialog() = deviceTab("12-forced-dns", 2) { rule.onNodeWithText("Forced DNS").performClick() }
     @Test fun vpnDialog() = deviceTab("13-always-on-vpn", 2) {
         rule.onNodeWithText("Always-on VPN").performClick()
         rule.onNodeWithText("Filter VPN").performClick()
     }
     @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
-    @Test fun more() = deviceTab("7-more", 3)
+    @Test fun more() = deviceTab("7-more", 4)
     @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)
 
     @Test fun catalogIsConsistent() {

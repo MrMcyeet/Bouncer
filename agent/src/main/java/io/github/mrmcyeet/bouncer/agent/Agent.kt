@@ -67,11 +67,30 @@ object Agent {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    // Whether the web-activity accessibility service is currently connected.
+    @Volatile private var webWatcherOn = false
+
     fun init(context: Context) { ctx = context.applicationContext }
 
     val isOwner get() = enforcer.isOwner
 
     fun repo(): DeviceRepository? = _deviceId.value?.let { id -> DeviceRepository(id, { id }) }
+
+    /** The web-watcher service connected or went away; record it so the parents can see. */
+    fun onWebWatcherState(on: Boolean) {
+        webWatcherOn = on
+        val r = repo() ?: return
+        scope.launch { runCatching { r.deviceRef.update("status.webLogOn", on && webPolicyOn()).await() } }
+    }
+
+    private fun webPolicyOn() = _policy.value?.webLog == true
+
+    /** The web-watcher offers a page; keep it only when the parent switched the log on. */
+    fun logBrowsing(host: String, url: String, title: String) {
+        if (!webPolicyOn()) return
+        val r = repo() ?: return
+        scope.launch { runCatching { r.logPage(host, url, title) } }
+    }
 
     /** Saves the code from the setup QR so the phone links itself to the parent who made it. */
     fun saveEnrollCode(code: String?) {
@@ -195,6 +214,7 @@ object Agent {
                 "status.appliedAt" to FieldValue.serverTimestamp(),
                 "status.lastSeen" to FieldValue.serverTimestamp(),
                 "status.isDeviceOwner" to enforcer.isOwner,
+                "status.webLogOn" to (webWatcherOn && p.webLog),
             ))
         }
     }
@@ -382,6 +402,7 @@ object Agent {
                 repo.deviceRef.update(mapOf("status.lastSeen" to FieldValue.serverTimestamp(), "status.batteryPercent" to battery)).await()
             }
             reportLocation(repo, forceOn = false)
+            runCatching { repo.trimBrowsing() }
             delay(15 * 60_000L)
             refreshInventory(repo)
             applyNow(repo) // puts back anything that drifted, such as a changed DNS setting

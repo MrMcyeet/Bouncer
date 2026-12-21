@@ -34,6 +34,7 @@ class DeviceRepository(
     val requestsRef = deviceRef.collection("requests")
     val commandsRef = deviceRef.collection("commands")
     val iconsRef = deviceRef.collection("icons")
+    val webRef = deviceRef.collection("web")
 
     fun device(): Flow<DeviceDoc?> = deviceRef.snapshots().map { s -> s.toObject<DeviceDoc>()?.copy(id = s.id) }.quiet()
     fun policy(): Flow<Policy> = policyRef.snapshots().map { it.toObject<Policy>() ?: Policy() }.quiet()
@@ -48,6 +49,49 @@ class DeviceRepository(
 
     /** A failed listener must never close the app; the screen just keeps its last values. */
     private fun <T> Flow<T>.quiet(): Flow<T> = catch { CrashLog.record(it) }
+
+    /** The most recent web pages, newest first. */
+    fun browsing(limit: Long = 1000): Flow<List<BrowsePage>> =
+        webRef.orderBy("at", Query.Direction.DESCENDING).limit(limit).snapshots()
+            .map { q -> q.documents.mapNotNull { it.toObject<BrowsePage>() } }.quiet()
+
+    /** The phone adds one page to the log. */
+    suspend fun logPage(host: String, url: String, title: String) {
+        webRef.add(mapOf("host" to host, "url" to url, "title" to title, "at" to FieldValue.serverTimestamp())).await()
+    }
+
+    /** Hide or show a host in the log (the "noise" filter). A parent action. */
+    suspend fun setWebNoise(host: String, noise: Boolean) =
+        mergePolicy(mapOf("webNoiseHosts" to if (noise) FieldValue.arrayUnion(host) else FieldValue.arrayRemove(host)))
+
+    suspend fun setWebLog(on: Boolean) = mergePolicy(mapOf("webLog" to on))
+
+    /** Drops web-log pages older than [days] so it can't grow without bound. */
+    suspend fun trimBrowsing(days: Int = 30) {
+        val cutoff = Timestamp(java.util.Date(System.currentTimeMillis() - days * 24L * 3600 * 1000))
+        while (true) {
+            val snap = webRef.whereLessThan("at", cutoff).orderBy("at").limit(400).get().await()
+            if (snap.isEmpty) break
+            val batch = db.batch(); snap.documents.forEach { batch.delete(it.reference) }; batch.commit().await()
+            if (snap.size() < 400) break
+        }
+    }
+
+    /** Clears the whole web log. */
+    suspend fun clearBrowsing() {
+        var last: com.google.firebase.firestore.DocumentSnapshot? = null
+        while (true) {
+            var q = webRef.orderBy("at").limit(400)
+            if (last != null) q = q.startAfter(last)
+            val snap = q.get().await()
+            if (snap.isEmpty) break
+            val batch = db.batch()
+            snap.documents.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+            if (snap.size() < 400) break
+            last = snap.documents.last()
+        }
+    }
 
     private val iconCache = ConcurrentHashMap<String, String>()
     suspend fun icon(pkg: String): String? {

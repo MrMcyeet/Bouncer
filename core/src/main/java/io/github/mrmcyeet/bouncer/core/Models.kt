@@ -38,6 +38,10 @@ data class Policy(
     val uninstallBlocked: List<String> = emptyList(),
     /** Apps that may only use Wi‑Fi, never mobile data. */
     val noMobileData: List<String> = emptyList(),
+    /** Keep a log of the web pages opened on the phone. */
+    val webLog: Boolean = false,
+    /** Hosts the parent marked as noise, hidden from the log by default. */
+    val webNoiseHosts: List<String> = emptyList(),
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
     /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */
@@ -88,6 +92,8 @@ data class DeviceStatus(
     val location: LocationFix? = null,
     /** True while the find-my-phone alarm is going. */
     val alarmOn: Boolean = false,
+    /** True when the web-activity log is switched on and able to read the browser. */
+    val webLogOn: Boolean = false,
     /** Last error that closed Bouncer on the phone, for troubleshooting. */
     val lastCrash: String = "",
 )
@@ -113,6 +119,16 @@ data class AppInfo(
     val removed: Boolean = false,
     /** Sensitive permissions the app asks for (short name, e.g. "CAMERA") -> whether it has them right now. */
     val permissions: Map<String, Boolean> = emptyMap(),
+)
+
+/** devices/{id}/web/{auto}: one web page opened on the phone. */
+data class BrowsePage(
+    /** Host only, e.g. "youtube.com", lower-case, with any "www." dropped. */
+    val host: String = "",
+    /** Full address as it appeared, or just the host when that's all the phone could read. */
+    val url: String = "",
+    val title: String = "",
+    val at: Timestamp? = null,
 )
 
 /** devices/{id}/inventory/apps */
