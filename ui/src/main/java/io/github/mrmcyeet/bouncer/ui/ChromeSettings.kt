@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -44,10 +45,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mrmcyeet.bouncer.core.Controls
@@ -163,8 +167,8 @@ internal fun ChromePage(ui: DeviceUi, modifier: Modifier, onOpenLog: () -> Unit)
 
     val chrome = ui.inventory.apps["com.android.chrome"]?.takeIf { !it.removed }
     val major = chrome?.versionName?.substringBefore('.')?.toIntOrNull()
-    val row: @Composable (ChromePolicy) -> Unit = { p ->
-        PolicyRow(p, ChromeCatalog.norm(set[p.name]), major, onOpen = { editing = p }) { v ->
+    val row: @Composable (ChromePolicy, Int, Int) -> Unit = { p, i, n ->
+        PolicyRow(p, ChromeCatalog.norm(set[p.name]), major, segment(i, n), onOpen = { editing = p }) { v ->
             ui.act { ui.repo.setChromePolicy(ui.policy, p.name, v) }
         }
     }
@@ -224,30 +228,36 @@ internal fun ChromePage(ui: DeviceUi, modifier: Modifier, onOpenLog: () -> Unit)
         if (query.isNotBlank()) {
             val found = all.filter { matches(it, query) }
             if (found.isEmpty()) item { EmptyState(Icons.Rounded.Search, "Nothing matches", "Try a different word, such as incognito, history or camera.") }
-            items(found, key = { "s:" + it.name }) { row(it) }
+            itemsIndexed(found, key = { _, it -> "s:" + it.name }) { i, it -> row(it, i, found.size) }
         } else {
             val mine = set.keys.sorted()
             if (mine.isNotEmpty()) {
                 item { SectionTitle("Set by you (${mine.size})") }
-                items(mine, key = { "m:$it" }) { name ->
+                itemsIndexed(mine, key = { _, it -> "m:$it" }) { i, name ->
                     val p = byName[name]
-                    if (p != null) row(p)
+                    if (p != null) row(p, i, mine.size)
                     else ListItem( // set earlier, but no longer in Chrome's list
                         headlineContent = { Text(name) },
                         supportingContent = { Text("Chrome no longer lists this setting. Tap to remove it.") },
-                        modifier = Modifier.clickable { ui.act("$name removed") { ui.repo.setChromePolicy(ui.policy, name, null) } },
+                        trailingContent = { Icon(Icons.Rounded.Close, null) },
+                        colors = rowColors(),
+                        modifier = Modifier.rowFrame(segment(i, mine.size)).clickable { ui.act("$name removed") { ui.repo.setChromePolicy(ui.policy, name, null) } },
                     )
                 }
             }
             item { SectionTitle("Common for parents") }
-            items(ChromeCatalog.COMMON.mapNotNull { byName[it] }, key = { "c:" + it.name }) { row(it) }
+            val common = ChromeCatalog.COMMON.mapNotNull { byName[it] }
+            itemsIndexed(common, key = { _, it -> "c:" + it.name }) { i, it -> row(it, i, common.size) }
             item { SectionTitle("Everything Chrome allows") }
             groups.forEach { (group, list) ->
                 val expanded = group in open
                 item(key = "g:$group") {
                     ListItem(
-                        modifier = Modifier.clickable { open = if (expanded) open - group else open + group },
-                        headlineContent = { Text(group) },
+                        // A group is its own button; opened, its settings hang underneath as one block.
+                        modifier = Modifier.padding(top = 6.dp).rowFrame(segment(0, if (expanded) list.size + 1 else 1))
+                            .clickable { open = if (expanded) open - group else open + group },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                        headlineContent = { Text(group, fontWeight = FontWeight.SemiBold) },
                         supportingContent = {
                             val n = list.count { it.name in set }
                             Text("${list.size} settings" + if (n > 0) " · $n set" else "")
@@ -255,7 +265,7 @@ internal fun ChromePage(ui: DeviceUi, modifier: Modifier, onOpenLog: () -> Unit)
                         trailingContent = { Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "Collapse" else "Expand") },
                     )
                 }
-                if (expanded) items(list, key = { "g:" + it.name }) { row(it) }
+                if (expanded) itemsIndexed(list, key = { _, it -> "g:" + it.name }) { i, it -> row(it, i + 1, list.size + 1) }
             }
         }
         item { Spacer(Modifier.size(24.dp)) }
@@ -264,11 +274,25 @@ internal fun ChromePage(ui: DeviceUi, modifier: Modifier, onOpenLog: () -> Unit)
     editing?.let { p -> PolicyDialog(ui, p, ChromeCatalog.norm(set[p.name]), major) { editing = null } }
 }
 
+/** The outline of row [i] of [n] in a block: big corners on the block's ends, small ones between rows. */
+private fun segment(i: Int, n: Int): Shape {
+    val top = if (i == 0) 20.dp else 4.dp
+    val bottom = if (i == n - 1) 20.dp else 4.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** Gives a row its own filled, rounded tile with a sliver of space around it, so it reads as a button. */
+private fun Modifier.rowFrame(shape: Shape) = fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape)
+
 @Composable
-private fun PolicyRow(p: ChromePolicy, value: Any?, chromeMajor: Int?, onOpen: () -> Unit, onSet: (Any?) -> Unit) {
+private fun rowColors() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+
+@Composable
+private fun PolicyRow(p: ChromePolicy, value: Any?, chromeMajor: Int?, shape: Shape, onOpen: () -> Unit, onSet: (Any?) -> Unit) {
     val tooOld = chromeMajor != null && chromeMajor < p.min
     ListItem(
-        modifier = Modifier.clickable(onClick = onOpen),
+        modifier = Modifier.rowFrame(shape).clickable(onClick = onOpen),
+        colors = rowColors(),
         headlineContent = { Text(p.title) },
         supportingContent = {
             Column {
@@ -279,7 +303,9 @@ private fun PolicyRow(p: ChromePolicy, value: Any?, chromeMajor: Int?, onOpen: (
                 if (tooOld) Text("Needs Chrome ${p.min} or newer", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
-        trailingContent = if (p.kind != "bool") null else {
+        trailingContent = if (p.kind != "bool") {
+            { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
             {
                 // The switch shows what Chrome does right now: the forced value, or its own default when not set.
                 val now = value as? Boolean ?: (p.default as? Boolean ?: false)
