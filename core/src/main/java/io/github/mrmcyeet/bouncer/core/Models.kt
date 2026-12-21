@@ -42,6 +42,10 @@ data class Policy(
     val webLog: Boolean = false,
     /** Hosts the parent marked as noise, hidden from the log by default. */
     val webNoiseHosts: List<String> = emptyList(),
+    /** Hide Google's AI Mode button in Chrome's address bar and new tab page (Chrome policy AIModeSettings = 1). */
+    val chromeAiModeOff: Boolean = false,
+    /** Chrome's URLBlocklist policy: addresses Chrome refuses to open, in Chrome's blocklist format. */
+    val chromeBlockedUrls: List<String> = emptyList(),
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
     /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */

@@ -3,6 +3,7 @@ package io.github.mrmcyeet.bouncer.agent
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import io.github.mrmcyeet.bouncer.core.AppState
 import io.github.mrmcyeet.bouncer.core.Control
@@ -17,6 +18,8 @@ class Enforcer(private val ctx: Context) {
     private val scanner = AppScanner(ctx)
 
     companion object {
+        const val CHROME = "com.android.chrome"
+
         /** System screens allowed apps commonly need (sign-in, permissions, pickers, payments). */
         val LOCK_TASK_HELPERS = listOf(
             "com.google.android.gms", "com.android.vending", "com.google.android.permissioncontroller",
@@ -57,6 +60,7 @@ class Enforcer(private val ctx: Context) {
         failures += applyPerApp(policy)
         applyDns(policy.dnsHost)?.let { failures[Controls.FAIL_DNS] = it }
         applyVpn(policy.vpnPackage, policy.vpnLockdown)?.let { failures[Controls.FAIL_VPN] = it }
+        applyChrome(policy.chromeAiModeOff, policy.chromeBlockedUrls)?.let { failures[Controls.FAIL_CHROME] = it }
         return failures
     }
 
@@ -89,6 +93,24 @@ class Enforcer(private val ctx: Context) {
     } catch (_: UnsupportedOperationException) {
         "That app doesn't support always-on VPN"
     } catch (e: Throwable) { Log.w("Enforcer", "vpn", e); e.message ?: "Couldn't set the VPN" }
+
+    /**
+     * Sends Chrome its enterprise policies as app restrictions (Chrome reads them live; chrome://policy shows them).
+     * AIModeSettings needs Chrome 138 or newer.
+     */
+    private fun applyChrome(aiModeOff: Boolean, blocked: List<String>): String? = try {
+        val wanted = Bundle().apply {
+            if (aiModeOff) putInt("AIModeSettings", 1)
+            val urls = blocked.map { it.trim() }.filter { it.isNotEmpty() }
+            if (urls.isNotEmpty()) putStringArray("URLBlocklist", urls.toTypedArray())
+        }
+        val current = dpm.getApplicationRestrictions(admin, CHROME)
+        val same = current.keySet() == wanted.keySet() &&
+            current.getInt("AIModeSettings", 0) == wanted.getInt("AIModeSettings", 0) &&
+            current.getStringArray("URLBlocklist").orEmpty().toList() == wanted.getStringArray("URLBlocklist").orEmpty().toList()
+        if (!same) dpm.setApplicationRestrictions(admin, CHROME, wanted)
+        null
+    } catch (e: Throwable) { Log.w("Enforcer", "chrome", e); e.message ?: "Couldn't send Chrome its settings" }
 
     private fun applyControl(c: Control, on: Boolean): String? = when (c.kind) {
         ControlKind.USER_RESTRICTION -> {
@@ -230,6 +252,7 @@ class Enforcer(private val ctx: Context) {
     fun releaseAll() {
         runCatching { applyDns("") }
         runCatching { applyVpn("", false) }
+        runCatching { applyChrome(false, emptyList()) }
         runCatching { applyHomeMode(false, emptySet()) }
         runCatching { applyPerApp(Policy()) }
         runCatching {
