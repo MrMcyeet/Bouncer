@@ -51,7 +51,7 @@ class DeviceRepository(
     private fun <T> Flow<T>.quiet(): Flow<T> = catch { CrashLog.record(it) }
 
     /** The most recent web pages, newest first. */
-    fun browsing(limit: Long = 1000): Flow<List<BrowsePage>> =
+    fun browsing(limit: Long = 2000): Flow<List<BrowsePage>> =
         webRef.orderBy("at", Query.Direction.DESCENDING).limit(limit).snapshots()
             .map { q -> q.documents.mapNotNull { it.toObject<BrowsePage>() } }.quiet()
 
