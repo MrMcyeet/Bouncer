@@ -25,6 +25,7 @@ class WebWatcher : AccessibilityService() {
     private var lastUrl = ""
     private var lastAt = 0L
     private var lastCustomTabReopen = 0L
+    private var inCustomTab = false
 
     override fun onServiceConnected() {
         Agent.init(applicationContext)
@@ -45,7 +46,7 @@ class WebWatcher : AccessibilityService() {
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
         try {
             // An in-app custom tab: lift the link out into the normal browser.
-            if (isCustomTab(event, root, pkg)) {
+            if (isCustomTab(event)) {
                 val url = readUrl(root, pkg)
                 if (url != null) reopenInBrowser(pkg, url)
                 return
@@ -96,14 +97,18 @@ class WebWatcher : AccessibilityService() {
         return null
     }
 
-    private fun isCustomTab(event: AccessibilityEvent, root: AccessibilityNodeInfo, pkg: String): Boolean {
-        val cls = event.className?.toString().orEmpty()
-        if (cls.contains("CustomTab", ignoreCase = true)) return true
-        // Custom tabs show the host app's own close (X) button with this id.
-        val x = runCatching { root.findAccessibilityNodeInfosByViewId("$pkg:id/close_button") }.getOrNull()
-        val present = !x.isNullOrEmpty()
-        x?.forEach { runCatching { it.recycle() } }
-        return present
+    /**
+     * True while the browser's front screen is an in-app custom tab. Only the screen's own class name is
+     * trusted: a close (X) button also appears on ordinary pages (e.g. the "Sign in with Google" sheet),
+     * and treating that as a custom tab reopened the page in a loop.
+     */
+    private fun isCustomTab(event: AccessibilityEvent): Boolean {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val cls = event.className?.toString().orEmpty()
+            // Dialogs and sheets report widget classes; only a real screen (an Activity) changes the answer.
+            if (cls.endsWith("Activity")) inCustomTab = cls.contains("CustomTab", ignoreCase = true)
+        }
+        return inCustomTab
     }
 
     private fun reopenInBrowser(browserPkg: String, url: String) {
