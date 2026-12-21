@@ -1,6 +1,8 @@
 package io.github.mrmcyeet.bouncer.agent
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -8,7 +10,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 /**
  * Keeps the web-activity log the parents can see. It watches the browser, reads the address bar and
  * page title when a page settles, and hands each page to [Agent] (which only keeps it when the parent
- * has the log switched on).
+ * has the log switched on). It also pulls a tapped link out of an in-app "custom tab" and reopens it
+ * in the normal browser, so links open in the real browser instead of a stripped-down window.
  *
  * A device owner can't switch an accessibility service on by itself, so this is enabled once by hand
  * during setup. Bouncer shows in the parent app whether the log is active.
@@ -24,6 +27,7 @@ class WebWatcher : AccessibilityService() {
     private var lastHost = ""
     private var lastUrl = ""
     private var lastAt = 0L
+    private var lastCustomTabReopen = 0L
 
     override fun onServiceConnected() {
         Agent.init(applicationContext)
@@ -43,6 +47,12 @@ class WebWatcher : AccessibilityService() {
         if (pkg !in BROWSERS) return
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
         try {
+            // An in-app custom tab: lift the link out into the normal browser.
+            if (isCustomTab(event, root, pkg)) {
+                val url = readUrl(root, pkg)
+                if (url != null) reopenInBrowser(pkg, url)
+                return
+            }
             val url = readUrl(root, pkg) ?: return
             val host = hostOf(url) ?: return
             val now = System.currentTimeMillis()
@@ -87,6 +97,33 @@ class WebWatcher : AccessibilityService() {
             if (found != null) return found
         }
         return null
+    }
+
+    private fun isCustomTab(event: AccessibilityEvent, root: AccessibilityNodeInfo, pkg: String): Boolean {
+        val cls = event.className?.toString().orEmpty()
+        if (cls.contains("CustomTab", ignoreCase = true)) return true
+        // Custom tabs show the host app's own close (X) button with this id.
+        val x = runCatching { root.findAccessibilityNodeInfosByViewId("$pkg:id/close_button") }.getOrNull()
+        val present = !x.isNullOrEmpty()
+        x?.forEach { runCatching { it.recycle() } }
+        return present
+    }
+
+    private fun reopenInBrowser(browserPkg: String, url: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastCustomTabReopen < 1500) return
+        lastCustomTabReopen = now
+        val uri = runCatching { Uri.parse(url.let { if (it.contains("://")) it else "https://$it" }) }.getOrNull() ?: return
+        if (uri.scheme !in listOf("http", "https")) return
+        // A plain, browsable VIEW intent aimed at the browser opens a normal tab, not another custom tab.
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+            .setPackage(browserPkg)
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }
+            .onFailure { Log.w(TAG, "reopen", it) }
+        // Close the custom tab behind it.
+        performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
     private fun normalize(raw: String?): String? {
