@@ -181,3 +181,4 @@ private fun VpnDialog(ui: DeviceUi, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+

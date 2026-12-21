@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -60,6 +61,7 @@ class ScreenshotTest {
             location = io.github.mrmcyeet.bouncer.core.LocationFix(41.8789, -87.6359, 18f, ago(4))),
     )
     private val policy = Policy(
+        chrome = mapOf("AIModeSettings" to 1L, "GeminiSettings" to 1L, "URLBlocklist" to listOf("google.com/search?udm=50", "google.com/ai"), "ForceGoogleSafeSearch" to true),
         appPermissions = mapOf("com.sample.camera" to mapOf("ACCESS_FINE_LOCATION" to "deny")),
         controls = Controls.defaults() + mapOf(
             "no_config_wifi" to true, "no_add_wifi_config" to true, "no_config_mobile_networks" to true,
@@ -76,7 +78,7 @@ class ScreenshotTest {
         apps = mapOf(
             "com.sample.messages" to AppInfo("Messages", system = false), "com.sample.camera" to AppInfo("Camera", system = false, versionName = "4.2", permissions = mapOf("CAMERA" to true, "RECORD_AUDIO" to true, "ACCESS_FINE_LOCATION" to false, "READ_MEDIA_IMAGES" to true)),
             "com.sample.music" to AppInfo("Music", system = false), "com.sample.homework" to AppInfo("Homework Helper", system = false),
-            "com.sample.maps" to AppInfo("Maps", system = false), "com.sample.browser" to AppInfo("Web Browser", system = false),
+            "com.sample.maps" to AppInfo("Maps", system = false), "com.sample.browser" to AppInfo("Web Browser", system = false), "com.android.chrome" to AppInfo("Chrome", system = true, versionName = "151.0.7812.60"),
             "com.sample.videos" to AppInfo("Video Shorts", system = false), "com.sample.game" to AppInfo("Block Builder Game", system = false),
             "com.sample.phone" to AppInfo("Phone", system = true, essential = true),
             "com.sample.oem" to AppInfo("Phone Maker Extras", system = true),
@@ -164,6 +166,12 @@ class ScreenshotTest {
     @Test fun webNew() = webShot("18-web-new", view = 1)
     @Test fun webFullLog() = webShot("19-web-full-log", view = 2)
     @Test fun webSiteSheet() = webShot("20-web-site-details", site = "youtube.com", screen = true)
+
+    @Test fun webChrome() = deviceTab("21-web-chrome-settings", 3)
+    private fun scrollTo(text: String) = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+        .performScrollToNode(androidx.compose.ui.test.hasText(text))
+    @Test fun webChromeMore() = deviceTab("22-web-chrome-common", 3) { scrollTo("YouTube Restricted Mode") }
+    @Test fun webChromeChoice() = deviceTab("23-web-chrome-choice", 3) { scrollTo("Incognito mode"); rule.onNodeWithText("Incognito mode").performClick() }
 
     @Test fun installProgress() {
         rule.mainClock.autoAdvance = false // the progress bar's wave never stops moving
