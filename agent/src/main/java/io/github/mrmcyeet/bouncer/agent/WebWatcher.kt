@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 
 /**
  * Keeps the web-activity log the parents can see. It watches the browser, reads the address bar and
@@ -26,6 +27,8 @@ class WebWatcher : AccessibilityService() {
     private var lastAt = 0L
     private var lastCustomTabReopen = 0L
     private var inCustomTab = false
+    private var lastBlockBack = 0L
+    private var lastBlockToast = 0L
 
     override fun onServiceConnected() {
         Agent.init(applicationContext)
@@ -54,6 +57,18 @@ class WebWatcher : AccessibilityService() {
             val url = readUrl(root, pkg) ?: return
             val host = hostOf(url) ?: return
             val now = System.currentTimeMillis()
+            // Chrome's own blocklist only stops real page loads. A site that swaps pages in place (Reddit,
+            // Google's AI Mode tab) slips past it, so when a blocked address shows up here, step back out.
+            if (Agent.isBlockedAddress(url)) {
+                if (now - lastBlockBack > 800) {
+                    lastBlockBack = now
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (now - lastBlockToast > 4000) {
+                        lastBlockToast = now
+                        runCatching { Toast.makeText(this, "Bouncer: this page is blocked", Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }
             // One record per page: ignore the same address, and anything within a couple of seconds.
             if (url == lastUrl) return
             if (host == lastHost && now - lastAt < 2000) return
@@ -73,9 +88,12 @@ class WebWatcher : AccessibilityService() {
         for (id in urlBarIds) {
             // The view id is namespaced by the browser's own package.
             val nodes = runCatching { root.findAccessibilityNodeInfosByViewId("$pkg:id/$id") }.getOrNull()
+            // While she is typing in the address bar its text isn't the page that's open.
+            val typing = nodes?.any { it.isFocused } == true
             val hit = nodes?.firstOrNull { !it.text.isNullOrBlank() }
             val text = hit?.text?.toString()
             nodes?.forEach { runCatching { it.recycle() } }
+            if (typing) return null
             if (!text.isNullOrBlank()) return normalize(text)
         }
         // Fall back to scanning editable nodes for something that looks like an address.
