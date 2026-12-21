@@ -18,11 +18,8 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class WebWatcher : AccessibilityService() {
 
-    // Chromium-based browsers (Cromite and the common ones) expose the address in an editable "url_bar".
-    // Not shown anywhere in the UI, by request.
-    private val urlBarIds = listOf(
-        "url_bar", "location_bar_edit_text", "search_box_text", "omnibox_text",
-    )
+    // Cromite (Chromium-based) shows the address in an editable "url_bar".
+    private val urlBarIds = listOf("url_bar")
 
     private var lastHost = ""
     private var lastUrl = ""
@@ -150,12 +147,7 @@ class WebWatcher : AccessibilityService() {
 
     companion object {
         private const val TAG = "WebWatcher"
-        /** Browsers whose address bar Bouncer can read. Cromite first. Not surfaced in the UI. */
-        val BROWSERS = setOf(
-            "org.cromite.cromite",
-            "com.android.chrome", "com.chrome.beta", "com.chrome.dev",
-            "org.chromium.chrome", "com.brave.browser", "com.vivaldi.browser",
-            "org.mozilla.firefox", "com.microsoft.emmx", "com.opera.browser", "com.sec.android.app.sbrowser",
-        )
+        /** The one browser Bouncer reads (Cromite, by the parent's choice). Not surfaced in the UI. */
+        val BROWSERS = setOf("org.cromite.cromite")
     }
 }

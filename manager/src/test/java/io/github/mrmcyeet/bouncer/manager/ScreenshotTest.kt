@@ -121,25 +121,49 @@ class ScreenshotTest {
     @Test fun disableBuiltIn() = deviceTab("14-disable-built-in-app", 1) {
         rule.onNodeWithText("Phone Maker Extras").performClick()
     }
-    @Test fun webLog() {
-        val now = 1_700_000_000_000L
-        fun page(host: String, title: String, minsAgo: Long) =
-            io.github.mrmcyeet.bouncer.core.BrowsePage(host, "https://$host/", title, com.google.firebase.Timestamp(java.util.Date(now - minsAgo * 60_000)))
-        val pages = listOf(
-            page("youtube.com", "Home - YouTube", 3), page("youtube.com", "Some video - YouTube", 12),
-            page("youtube.com", "Another video - YouTube", 40), page("en.wikipedia.org", "Octopus - Wikipedia", 55),
-            page("roblox.com", "Roblox", 70), page("roblox.com", "Games - Roblox", 73),
-            page("discord.com", "Discord", 90), page("google.com", "cute cat videos - Google Search", 95),
-            page("doubleclick.net", "", 96), page("app-measurement.com", "", 97),
-        )
+    // Sample browsing on a fixed clock (Mon Dec 21 2026, 5:00 PM, Chicago), several days back.
+    private val webNow = java.time.ZonedDateTime.of(2026, 12, 21, 17, 0, 0, 0, java.time.ZoneId.of("America/Chicago"))
+    private val webPages: List<io.github.mrmcyeet.bouncer.core.BrowsePage> by lazy {
+        fun page(host: String, path: String, title: String, daysAgo: Long, h: Int, m: Int) =
+            io.github.mrmcyeet.bouncer.core.BrowsePage(host, "https://$host$path", title,
+                Timestamp(Date.from(webNow.minusDays(daysAgo).withHour(h).withMinute(m).toInstant())))
+        val list = mutableListOf<io.github.mrmcyeet.bouncer.core.BrowsePage>()
+        for (d in 0L..12L) {
+            list += page("www.youtube.com", "/", "Home - YouTube", d, 16, 40)
+            list += page("www.youtube.com", "/watch?v=a$d", "How octopuses change color - YouTube", d, 16, 44)
+            if (d % 2 == 0L) list += page("www.youtube.com", "/watch?v=b$d", "Lofi beats to study to - YouTube", d, 19, 5)
+            list += page("www.google.com", "/search?q=homework+help", "homework help - Google Search", d, 15, 30)
+            if (d % 3 == 0L) list += page("en.wikipedia.org", "/wiki/Octopus", "Octopus - Wikipedia", d, 15, 33)
+            list += page("discord.com", "/channels/@me", "Discord", d, 18, 12)
+            if (d % 2 == 1L) list += page("www.roblox.com", "/games", "Games - Roblox", d, 20, 1)
+        }
+        list += page("www.minecraft.net", "/en-us", "Minecraft", 0, 14, 2)
+        list += page("www.fandom.com", "/", "Fandom", 1, 21, 15)
+        list += page("www.coolmathgames.com", "/0-run", "Run - Cool Math Games", 3, 17, 48)
+        list += page("ad.doubleclick.net", "/ddm/clk/123", "", 0, 15, 31)
+        list += page("www.googletagmanager.com", "/gtm.js", "", 2, 17, 48)
+        list.filter { it.at!!.toDate().time <= webNow.toInstant().toEpochMilli() }.sortedByDescending { it.at }
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    private fun webShot(name: String, view: Int = 0, site: String? = null, screen: Boolean = false) {
         rule.setContent {
             BouncerTheme { Surface(Modifier.fillMaxSize()) {
-                io.github.mrmcyeet.bouncer.ui.WebContent(pages = pages, noiseHosts = emptySet(), logOn = true, logActive = true, now = now)
+                io.github.mrmcyeet.bouncer.ui.WebContent(
+                    pages = webPages, noiseHosts = emptySet(), logOn = true, logActive = true,
+                    now = webNow.toInstant().toEpochMilli(), zone = webNow.zone, startView = view, openSite = site,
+                )
             } }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("$out/17-web-log.png")
+        if (screen) com.github.takahirom.roborazzi.captureScreenRoboImage("$out/$name.png")
+        else rule.onRoot().captureRoboImage("$out/$name.png")
     }
+
+    @Test fun webSites() = webShot("17-web-sites")
+    @Test fun webNew() = webShot("18-web-new", view = 1)
+    @Test fun webFullLog() = webShot("19-web-full-log", view = 2)
+    @Test fun webSiteSheet() = webShot("20-web-site-details", site = "youtube.com", screen = true)
 
     @Test fun installProgress() {
         rule.mainClock.autoAdvance = false // the progress bar's wave never stops moving
