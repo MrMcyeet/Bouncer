@@ -51,6 +51,8 @@ The phone appears in Bouncer Manager within a minute, already linked to your acc
   Tap an app to **uninstall** it silently. **Install an app on this phone** takes a direct https link to an
   APK and installs it silently (Play Store apps can't be pushed this way; allow them and she installs them).
   Results show under More → Recent actions.
+  **Blocked screens** on an app's page closes one part of an app, such as YouTube's settings page, while the rest
+  keeps working. It needs Bouncer switched on under Settings → Accessibility on her phone.
 - **Settings** tab: switch a category on to let her change it; everything off is locked.
 - **Find phone** (Overview): shows when and where the phone last checked in, opens the spot in your maps
   app, and can make the phone ring at full volume, flash its flashlight and vibrate for 2 minutes. The phone

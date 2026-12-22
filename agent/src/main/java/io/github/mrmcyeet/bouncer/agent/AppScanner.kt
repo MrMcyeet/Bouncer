@@ -10,6 +10,7 @@ import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.util.Base64
 import io.github.mrmcyeet.bouncer.core.AppInfo
+import io.github.mrmcyeet.bouncer.core.AppScreen
 import java.io.ByteArrayOutputStream
 
 /** Finds the apps she can open, and which of them must never be paused. */
@@ -85,6 +86,20 @@ class AppScanner(private val ctx: Context) {
             if (isDangerous) out[name.removePrefix(PERM_PREFIX)] = flags != null && (flags[i] and android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
         }
         return out
+    }
+
+    /** Every screen the app declares. Shortcut names (aliases) are folded into the real screen behind them. */
+    fun screens(pkg: String): List<AppScreen> {
+        val flags = PackageManager.PackageInfoFlags.of((PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS).toLong())
+        val declared = pm.getPackageInfo(pkg, flags).activities.orEmpty()
+        val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+        val main = pm.queryIntentActivities(launch, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong()))
+            .map { it.activityInfo.targetActivity ?: it.activityInfo.name }.toSet()
+        val appLabel = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))).toString() }.getOrDefault("")
+        return declared.groupBy { it.targetActivity ?: it.name }.map { (cls, infos) ->
+            val label = infos.firstNotNullOfOrNull { i -> runCatching { i.loadLabel(pm).toString() }.getOrNull()?.takeIf { it.isNotBlank() && it != appLabel && it != i.name } }
+            AppScreen(cls, label.orEmpty().take(80), cls in main)
+        }.sortedBy { it.cls }
     }
 
     /** Apps that declare a VPN service. */
