@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, arrayUnion, collection, query, where, getDocs, Timestamp, serverTimestamp, addDoc } from 'firebase/firestore';
+import { doc, deleteDoc, setDoc, getDoc, updateDoc, arrayUnion, collection, query, where, getDocs, Timestamp, serverTimestamp, addDoc } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'bouncer-test', firestore: { rules: fs.readFileSync(process.argv[2], 'utf8'), host: '127.0.0.1', port: 8080 } });
 const db = (u) => env.authenticatedContext(u).firestore();
@@ -20,6 +20,12 @@ await t('phone writes policy', assertSucceeds(setDoc(doc(P, 'devices/phone1/conf
 await t('phone updates status', assertSucceeds(updateDoc(doc(P, 'devices/phone1'), { 'status.lastSeen': serverTimestamp() })));
 await t('A reads device', assertSucceeds(getDoc(doc(A, 'devices/phone1'))));
 await t('A writes policy', assertSucceeds(setDoc(doc(A, 'devices/phone1/config/policy'), { controls: { no_config_bluetooth: false } }, { merge: true })));
+await t('phone cannot choose the parent PIN once a parent is linked', assertFails(setDoc(doc(P, 'devices/phone1/config/policy'), { pinHash: 'x', pinSalt: 'y' }, { merge: true })));
+await t('A sets the parent PIN', assertSucceeds(setDoc(doc(A, 'devices/phone1/config/policy'), { pinHash: 'h', pinSalt: 's' }, { merge: true })));
+await t('phone still changes other policy', assertSucceeds(setDoc(doc(P, 'devices/phone1/config/policy'), { apps: { 'com.y': 'allowed' } }, { merge: true })));
+await t('phone cannot clear the parent PIN', assertFails(updateDoc(doc(P, 'devices/phone1/config/policy'), { pinHash: '' })));
+await t('phone cannot replace the policy without the PIN', assertFails(setDoc(doc(P, 'devices/phone1/config/policy'), { controls: {} })));
+await t('phone cannot delete the policy', assertFails(deleteDoc(doc(P, 'devices/phone1/config/policy'))));
 await t('A sends command', assertSucceeds(addDoc(collection(A, 'devices/phone1/commands'), { type: 'lock', state: 'new' })));
 await t('A lists own devices', assertSucceeds(getDocs(query(collection(A, 'devices'), where('managerUids', 'array-contains', 'parentA')))));
 await t('C cannot read device', assertFails(getDoc(doc(C, 'devices/phone1'))));
@@ -41,6 +47,10 @@ await t('B joins with invite', assertSucceeds(updateDoc(doc(B, 'devices/phone1')
 await t('B writes policy', assertSucceeds(setDoc(doc(B, 'devices/phone1/config/policy'), { apps: { 'com.x': 'allowed' } }, { merge: true })));
 await t('B lists devices', assertSucceeds(getDocs(query(collection(B, 'devices'), where('managerUids', 'array-contains', 'parentB')))));
 await t('manager cannot hijack deviceUid', assertFails(updateDoc(doc(B, 'devices/phone1'), { deviceUid: 'parentB' })));
+await t('unlinked phone may choose the PIN during setup', (async () => {
+  await assertSucceeds(setDoc(doc(db('phone2'), 'devices/phone2'), { deviceUid: 'phone2', managerUids: [], enrollCode: '' }));
+  await assertSucceeds(setDoc(doc(db('phone2'), 'devices/phone2/config/policy'), { pinHash: 'h', pinSalt: 's' }, { merge: true }));
+})());
 console.log(n ? `${n} FAILED` : 'ALL PASSED');
 await env.cleanup();
 process.exit(n ? 1 : 0);

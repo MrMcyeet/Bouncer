@@ -56,7 +56,7 @@ private fun App() {
         SignInScreen()
         return
     }
-    val me = Me(u.uid, u.email ?: "")
+    val me = Me(u.uid, u.email ?: "", u.providerData.firstOrNull { it.providerId == "google.com" }?.uid.orEmpty())
     val nav = rememberNavController()
     NavHost(nav, startDestination = "devices") {
         composable("devices") {

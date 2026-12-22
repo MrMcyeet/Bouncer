@@ -53,6 +53,11 @@ data class Policy(
     val chromeAiModeOff: Boolean = false,
     val chromeGeminiOff: Boolean = false,
     val chromeBlockedUrls: List<String> = emptyList(),
+    /**
+     * Google account ids (the long number, not the email) of the parents who may set the phone up again after
+     * it's wiped from the recovery menu. Empty = Android's default: the account that was on the phone, hers.
+     */
+    val resetAccounts: List<String> = emptyList(),
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
     /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */

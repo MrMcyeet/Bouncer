@@ -9,6 +9,7 @@ import io.github.mrmcyeet.bouncer.core.AppState
 import io.github.mrmcyeet.bouncer.core.Control
 import io.github.mrmcyeet.bouncer.core.ControlKind
 import io.github.mrmcyeet.bouncer.core.Controls
+import io.github.mrmcyeet.bouncer.core.Hardening
 import io.github.mrmcyeet.bouncer.core.Policy
 import io.github.mrmcyeet.bouncer.core.chromeSettings
 
@@ -44,24 +45,25 @@ class Enforcer(private val ctx: Context) {
     /**
      * Applies every control and app rule. Returns control key -> reason for anything that failed.
      */
-    fun apply(policy: Policy): Map<String, String> {
+    fun apply(policy: Policy, watcherOn: Boolean = true): Map<String, String> {
         if (!isOwner) return mapOf("owner" to "Bouncer is not the device owner")
         val failures = mutableMapOf<String, String>()
         val supported = supported().toSet()
+        // A forced DNS or VPN is pointless if she can change it, so those locks follow automatically.
+        val forced = Hardening.forcedControls(policy)
         for (c in Controls.all) {
             if (c.key !in supported) continue
-            // A forced DNS or VPN is pointless if she can change it, so those locks follow automatically.
-            val on = policy.controls[c.key] == true ||
-                (c.key == Controls.LOCK_PRIVATE_DNS && policy.dnsHost.isNotBlank()) ||
-                (c.key == Controls.LOCK_VPN && policy.vpnPackage.isNotBlank())
+            val on = policy.controls[c.key] == true || c.key in forced
             val err = try { applyControl(c, on) } catch (e: Throwable) { e.message ?: e.javaClass.simpleName }
             if (err != null) failures[c.key] = err
         }
-        failures += applyApps(policy)
+        failures += applyApps(policy, Hardening.pausedForWatcher(policy, watcherOn))
         failures += applyPerApp(policy)
         applyDns(policy.dnsHost)?.let { failures[Controls.FAIL_DNS] = it }
         applyVpn(policy.vpnPackage, policy.vpnLockdown)?.let { failures[Controls.FAIL_VPN] = it }
-        applyChrome(policy.chromeSettings())?.let { failures[Controls.FAIL_CHROME] = it }
+        applyChrome(Hardening.chromeSettings(policy))?.let { failures[Controls.FAIL_CHROME] = it }
+        applyUserControl(Hardening.protectedFromUserControl(policy))
+        applyResetAccounts(policy.resetAccounts)?.let { failures[Controls.FAIL_RESET] = it }
         return failures
     }
 
@@ -111,6 +113,39 @@ class Enforcer(private val ctx: Context) {
         null
     } catch (e: Throwable) { Log.w("Enforcer", "chrome", e); e.message ?: "Couldn't send Chrome its settings" }
 
+    /** Apps she can't force stop or wipe from Settings, on top of Bouncer itself. */
+    private fun applyUserControl(pkgs: List<String>) {
+        if (Build.VERSION.SDK_INT < 30) return
+        runCatching {
+            val want = pkgs.filter { scanner.isInstalled(it) }
+            if (dpm.getUserControlDisabledPackages(admin).toSet() != want.toSet()) dpm.setUserControlDisabledPackages(admin, want)
+        }.onFailure { Log.w("Enforcer", "user control", it) }
+    }
+
+    /**
+     * Decides who may set the phone up again after a wipe from the recovery menu, which no lock can prevent.
+     * With parents' Google accounts listed, the wiped phone stays stuck at setup until one of them signs in.
+     */
+    private fun applyResetAccounts(ids: List<String>): String? {
+        if (Build.VERSION.SDK_INT < 30) return if (ids.isEmpty()) null else "This phone's Android is too old for reset protection"
+        return try {
+            val want = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val current = dpm.getFactoryResetProtectionPolicy(admin)
+            val have = current?.takeIf { it.isFactoryResetProtectionEnabled }?.factoryResetProtectionAccounts.orEmpty()
+            if (want.toSet() != have.toSet() || (want.isEmpty() && current != null)) {
+                dpm.setFactoryResetProtectionPolicy(admin, if (want.isEmpty()) null else
+                    android.app.admin.FactoryResetProtectionPolicy.Builder()
+                        .setFactoryResetProtectionAccounts(want).setFactoryResetProtectionEnabled(true).build())
+                // Google's services keep their own copy of the list and need telling that it changed.
+                ctx.sendBroadcast(android.content.Intent("com.google.android.gms.auth.FRP_CONFIG_CHANGED")
+                    .setPackage("com.google.android.gms").addFlags(0x01000000)) // FLAG_RECEIVER_INCLUDE_BACKGROUND, not in the public SDK
+            }
+            null
+        } catch (_: UnsupportedOperationException) {
+            if (ids.isEmpty()) null else "This phone doesn't support reset protection"
+        } catch (e: Throwable) { Log.w("Enforcer", "frp", e); e.message ?: "Couldn't set reset protection" }
+    }
+
     /** A bundle's contents as text, so two can be compared. */
     @Suppress("DEPRECATION")
     private fun describe(b: Bundle) = b.keySet().sorted().joinToString("\n") { k ->
@@ -129,6 +164,7 @@ class Enforcer(private val ctx: Context) {
             Controls.STATUS_BAR_DPM -> if (dpm.setStatusBarDisabled(admin, on)) null else "Android refused (another lock may be active)"
             Controls.AUTO_TIME -> { if (Build.VERSION.SDK_INT >= 30) dpm.setAutoTimeEnabled(admin, on); null }
             Controls.HOME_MODE -> null // applied in applyApps, which knows the allowed apps
+            Controls.GUARD_FAILSAFE -> null // applied in applyApps, which knows whether the service is on
             else -> "Unknown control"
         }
     }
@@ -178,7 +214,7 @@ class Enforcer(private val ctx: Context) {
     }
 
     /** Pauses every app she may not use; un-pauses the rest. */
-    private fun applyApps(policy: Policy): Map<String, String> {
+    private fun applyApps(policy: Policy, guardPaused: Set<String> = emptySet()): Map<String, String> {
         val essential = scanner.essential()
         val failures = mutableMapOf<String, String>()
         // Disabled apps first: hiding one takes it out of the list of apps she could open.
@@ -201,8 +237,10 @@ class Enforcer(private val ctx: Context) {
         val launchable = scanner.launchable()
         // The always-on VPN app has to be able to run, whatever the app list says.
         val vpn = policy.vpnPackage
-        val blocked = launchable.filter { it !in essential && it != vpn && policy.apps[it] != AppState.ALLOWED }
-        val allowed = launchable.filter { it in essential || it == vpn || policy.apps[it] == AppState.ALLOWED }
+        // [guardPaused] apps are allowed, but their rules can't be enforced right now, so they wait too.
+        fun mayRun(pkg: String) = pkg in essential || pkg == vpn || (policy.apps[pkg] == AppState.ALLOWED && pkg !in guardPaused)
+        val blocked = launchable.filter { !mayRun(it) }
+        val allowed = launchable.filter { mayRun(it) }
         try {
             val toSuspend = blocked.filter { !isSuspended(it) }
             if (toSuspend.isNotEmpty()) {
@@ -252,6 +290,23 @@ class Enforcer(private val ctx: Context) {
         }
     }
 
+    /**
+     * Pauses an app the moment it lands on the phone, unless a parent has already allowed it. The full
+     * [apply] follows a little later; this closes the gap in which a fresh install could be opened.
+     */
+    fun pauseNewApp(policy: Policy, pkg: String) {
+        if (!isOwner || pkg == policy.vpnPackage || policy.apps[pkg] == AppState.ALLOWED) return
+        if (pkg in scanner.essential() || pkg !in scanner.launchable()) return
+        runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), true) }.onFailure { Log.w("Enforcer", "pause new app", it) }
+    }
+
+    /** Puts back the locks [liftUninstallLocks] took off, without waiting for a full apply. */
+    fun restoreUninstallLocks(policy: Policy) {
+        for (key in listOf("no_uninstall_apps", "no_control_apps")) {
+            if (policy.controls[key] == true) runCatching { dpm.addUserRestriction(admin, key) }
+        }
+    }
+
     private fun isSuspended(pkg: String) = try { dpm.isPackageSuspended(admin, pkg) } catch (_: Throwable) { false }
 
     /** Undoes everything. Used right before leaving management. */
@@ -259,6 +314,8 @@ class Enforcer(private val ctx: Context) {
         runCatching { applyDns("") }
         runCatching { applyVpn("", false) }
         runCatching { applyChrome(emptyMap()) }
+        runCatching { applyUserControl(emptyList()) }
+        runCatching { applyResetAccounts(emptyList()) }
         runCatching { applyHomeMode(false, emptySet()) }
         runCatching { applyPerApp(Policy()) }
         runCatching {
