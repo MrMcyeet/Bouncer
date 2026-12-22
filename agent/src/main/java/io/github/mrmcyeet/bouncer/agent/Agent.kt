@@ -21,6 +21,7 @@ import io.github.mrmcyeet.bouncer.core.CrashLog
 import kotlinx.coroutines.CoroutineExceptionHandler
 import io.github.mrmcyeet.bouncer.core.DeviceDoc
 import io.github.mrmcyeet.bouncer.core.DeviceRepository
+import io.github.mrmcyeet.bouncer.core.Hardening
 import io.github.mrmcyeet.bouncer.core.Pairing
 import io.github.mrmcyeet.bouncer.core.Paths
 import io.github.mrmcyeet.bouncer.core.Policy
@@ -85,7 +86,31 @@ object Agent {
         val r = repo() ?: return
         scope.launch {
             runCatching { r.deviceRef.update("status.webLogOn", on && webPolicyOn(), "status.watcherOn", on).await() }
-            if (_policy.value?.blockedScreens?.any { it.value.isNotEmpty() } == true) applyNow(r) // refresh the "switched off" warning
+            // Refreshes the "switched off" warning, and pauses or un-pauses the apps that depend on the service.
+            if (_policy.value?.let { Hardening.appsNeedingWatcher(it).isNotEmpty() } == true) applyNow(r)
+        }
+    }
+
+    /** True while Bouncer's own Accessibility page should be kept shut (see [WebWatcher]). */
+    fun guardsOwnSwitch(): Boolean = enforcer.isOwner && _policy.value?.let { Hardening.guardsOwnSwitch(it) } == true
+
+    /**
+     * For pausing apps, "on" means switched on in Android's settings: right after a restart the service takes
+     * a moment to connect, and that must not pause anything.
+     */
+    private fun watcherSwitchedOn() = webWatcherOn || runCatching { WebWatcher.enabledInSettings(ctx) }.getOrDefault(true)
+
+    private var watcherObserver: android.database.ContentObserver? = null
+
+    /** Reacts at once when the accessibility service is switched on or off in Settings. */
+    private fun watchAccessibilitySwitch(repo: DeviceRepository) {
+        if (watcherObserver != null) return
+        val obs = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { scope.launch { applyNow(repo) } }
+        }
+        runCatching {
+            ctx.contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, obs)
+            watcherObserver = obs
         }
     }
 
@@ -131,7 +156,8 @@ object Agent {
         for ((pkg, rules) in p.blockedScreens) {
             if (rules.isEmpty() || !scanner.isInstalled(pkg)) continue
             if (!webWatcherOn) {
-                put(Controls.FAIL_SCREENS + pkg, "Bouncer is switched off under Settings → Accessibility on her phone, so its blocked screens still open.")
+                put(Controls.FAIL_SCREENS + pkg, "Bouncer is switched off under Settings → Accessibility on her phone, so its blocked screens " +
+                    if (pkg in Hardening.pausedForWatcher(p, watcherSwitchedOn())) "can't be closed. The app is paused until it's switched back on." else "still open.")
                 continue
             }
             val names = runCatching { scanner.screens(pkg).map { it.cls } }.getOrNull() ?: continue
@@ -145,7 +171,7 @@ object Agent {
 
     /** True when Chrome's blocked addresses cover [url] and the allowed addresses don't. */
     fun isBlockedAddress(url: String): Boolean {
-        val chrome = _policy.value?.chromeSettings() ?: return false
+        val chrome = _policy.value?.let { Hardening.chromeSettings(it) } ?: return false
         fun list(name: String) = (chrome[name] as? List<*>)?.map { it.toString() }.orEmpty()
         val blocked = list("URLBlocklist")
         return blocked.isNotEmpty() && io.github.mrmcyeet.bouncer.core.UrlRules.isBlocked(url, blocked, list("URLAllowlist"))
@@ -190,6 +216,7 @@ object Agent {
         _deviceId.value = uid
         runCatching { repo.deviceRef.update("status.lastCrash", CrashLog.read().orEmpty().take(1500)) }
         listen(repo)
+        watchAccessibilitySwitch(repo)
         refreshInventory(repo)
         scope.launch { heartbeatLoop(repo) }
     }
@@ -273,7 +300,7 @@ object Agent {
     /** Re-applies the whole policy. Safe to call often. */
     suspend fun applyNow(repo: DeviceRepository) = applyMutex.withLock {
         val p = _policy.value ?: return@withLock
-        val failures = enforcer.apply(p) + screenFailures(p)
+        val failures = enforcer.apply(p, watcherSwitchedOn()) + screenFailures(p) + watcherFailure(p)
         requestNewApps(repo, p)
         refreshInventory(repo) // permission states may have changed; uploads only when something did
         runCatching {
@@ -286,6 +313,14 @@ object Agent {
                 "status.watcherOn" to webWatcherOn,
             ))
         }
+    }
+
+    /** Tells the parents when Chrome's in-page blocking or the browsing log has lost the service it needs. */
+    private fun watcherFailure(p: Policy): Map<String, String> {
+        if (webWatcherOn || Hardening.CHROME !in Hardening.appsNeedingWatcher(p)) return emptyMap()
+        val paused = Hardening.CHROME in Hardening.pausedForWatcher(p, watcherSwitchedOn())
+        return mapOf(Controls.FAIL_WATCHER to "Bouncer is switched off under Settings → Accessibility on her phone, so the browsing log and blocked addresses inside a page aren't working." +
+            if (paused) " Chrome is paused until it's switched back on." else "")
     }
 
     // ---- Apps ----
@@ -312,7 +347,24 @@ object Agent {
         for (r in reqs) {
             if (r.status != AppState.BLOCKED || r.source != "install") continue
             if (!scanner.isInstalled(r.packageName) || scanner.isSystem(r.packageName)) continue
-            enforcer.liftUninstallLocks(r.packageName); Updater.uninstall(ctx, r.packageName)
+            enforcer.liftUninstallLocks(r.packageName); relockSoon(); Updater.uninstall(ctx, r.packageName)
+        }
+    }
+
+    /** A brand new app arrived: pause it straight away instead of waiting for the next full apply. */
+    fun onPackageAdded(pkg: String) {
+        val p = _policy.value ?: return
+        runCatching { enforcer.pauseNewApp(p, pkg) }
+    }
+
+    /**
+     * Uninstalling needs two locks lifted for a moment. Put them back shortly after even if Android never
+     * reports how the uninstall ended.
+     */
+    private fun relockSoon() {
+        scope.launch {
+            delay(20_000)
+            _policy.value?.let { enforcer.restoreUninstallLocks(it) }
         }
     }
 
@@ -396,7 +448,7 @@ object Agent {
                             // Remembered so a removed built-in app stays listed and can be restored.
                             if (scanner.isSystem(pkg)) prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply()
                             repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Uninstalling $label")).await()
-                            enforcer.liftUninstallLocks(pkg); Updater.uninstall(ctx, pkg, label, id, builtIn = scanner.isSystem(pkg))
+                            enforcer.liftUninstallLocks(pkg); relockSoon(); Updater.uninstall(ctx, pkg, label, id, builtIn = scanner.isSystem(pkg))
                         }
                     }
                 }

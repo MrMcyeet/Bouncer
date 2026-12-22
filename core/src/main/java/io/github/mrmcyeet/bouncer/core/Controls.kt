@@ -45,6 +45,8 @@ object Controls {
     const val SCREEN_CAPTURE = "dpm.screen_capture"
     const val AUTO_TIME = "dpm.auto_time"
     const val HOME_MODE = "dpm.home_mode"
+    /** Pause apps whose rules depend on Bouncer's accessibility service while that service is off. */
+    const val GUARD_FAILSAFE = "dpm.guard_failsafe"
     const val LOCK_PRIVATE_DNS = "no_config_private_dns"
 
     /**
@@ -60,6 +62,9 @@ object Controls {
     const val FAIL_DNS = "dns"
     const val FAIL_VPN = "vpn"
     const val FAIL_CHROME = "chrome"
+    const val FAIL_RESET = "reset"
+    /** Bouncer's accessibility service is off while rules depend on it. */
+    const val FAIL_WATCHER = "watcher"
     /** Followed by a package name: that app's blocked screens. */
     const val FAIL_SCREENS = "screens:"
 
@@ -126,6 +131,9 @@ object Controls {
             "Switch off to use Bouncer's home screen instead: she keeps notifications, but quick settings are hidden, only allowed apps show, and apps can't open apps you haven't allowed.",
             warning = "If you switch this off, keep the Notification shade switch on so she still sees notifications."),
         dpm("status_bar", Category.SYSTEM, "Notification shade", "The status bar can't be pulled down (notifications and quick settings)."),
+        dpm("guard_failsafe", Category.SYSTEM, "Pause apps if Bouncer's Accessibility is switched off",
+            "Blocked screens, blocked addresses inside a page and the browsing log all need Bouncer switched on under Settings → Accessibility on her phone. With this on, the apps those rules cover are paused whenever it's off, and come back when it's on again.",
+            def = true),
         ur("no_config_date_time", Category.SYSTEM, "Date & time", "Can't change the date, time or time zone.", 28, def = true),
         dpm("auto_time", Category.SYSTEM, "Force automatic time", "Time always comes from the network.", 30, def = true),
         ur("no_config_locale", Category.SYSTEM, "Language", "Can't change the language.", 28),

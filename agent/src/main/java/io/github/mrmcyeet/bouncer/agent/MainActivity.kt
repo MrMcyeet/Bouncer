@@ -62,7 +62,9 @@ import io.github.mrmcyeet.bouncer.core.AppState
 import io.github.mrmcyeet.bouncer.core.BouncerFirebase
 import io.github.mrmcyeet.bouncer.core.Codes
 import io.github.mrmcyeet.bouncer.core.DeviceRepository
+import io.github.mrmcyeet.bouncer.core.Hardening
 import io.github.mrmcyeet.bouncer.core.Pin
+import io.github.mrmcyeet.bouncer.core.PinLockout
 import io.github.mrmcyeet.bouncer.core.Policy
 import io.github.mrmcyeet.bouncer.ui.AppIcon
 import io.github.mrmcyeet.bouncer.ui.BouncerTheme
@@ -119,6 +121,13 @@ class MainActivity : FragmentActivity() {
                     DeviceScreen(repo, Me(id!!, "This phone"), local = true, onBack = { unlocked = false; gate = false })
                 }
             }
+            // Once a parent's phone is linked, the first PIN has to come from that phone. Otherwise she could
+            // choose it herself and open the controls.
+            policy!!.pinHash.isEmpty() && gate && !Hardening.canSetFirstPinOnPhone(policy!!, device?.managerUids?.size ?: 1) ->
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f)) { Message(Icons.Rounded.AdminPanelSettings, "Parent PIN needed", "A parent has to choose the PIN first: in Bouncer Manager, open this phone, then More → Set a parent PIN.") }
+                    TextButton(onClick = { gate = false }, Modifier.fillMaxWidth().safeDrawingPadding().padding(16.dp)) { Text("Back") }
+                }
             policy!!.pinHash.isEmpty() && gate -> SetFirstPin { pin -> Agent.repo()?.let { r -> lifecycleScopeLaunch { r.setPin(pin) } }; unlocked = true }
             gate -> PinGate(policy!!, onUnlock = { unlocked = true }, onCancel = { gate = false })
             else -> ChildHome(onParent = { gate = true })
@@ -222,8 +231,13 @@ private fun MainActivity.PinGate(policy: Policy, onUnlock: () -> Unit, onCancel:
     var pin by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val lockedUntil = prefs.getLong("lockedUntil", 0)
-    LaunchedEffect(lockedUntil) { while (now < lockedUntil) { delay(1000); now = System.currentTimeMillis() } }
+    // The wait is worked out from the number of wrong tries and when the last one was, so moving the clock
+    // back or restarting the phone can't shorten it.
+    var fails by remember { mutableStateOf(prefs.getInt("fails", 0)) }
+    var failedAt by remember { mutableLongStateOf(prefs.getLong("failedAt", prefs.getLong("lockedUntil", 0))) }
+    val remaining = PinLockout.remainingMs(fails, failedAt, now)
+    androidx.compose.runtime.SideEffect { if (now < failedAt && fails > 0) { failedAt = now; prefs.edit().putLong("failedAt", now).apply() } }
+    LaunchedEffect(fails, failedAt) { while (PinLockout.remainingMs(fails, failedAt, System.currentTimeMillis()) > 0) { delay(1000); now = System.currentTimeMillis() } ; now = System.currentTimeMillis() }
     val scope = rememberCoroutineScope()
     val bioOk = policy.biometricUnlock &&
         BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
@@ -241,12 +255,12 @@ private fun MainActivity.PinGate(policy: Policy, onUnlock: () -> Unit, onCancel:
         Spacer(Modifier.size(48.dp))
         ShapeBadge(Icons.Rounded.AdminPanelSettings, 96.dp)
         Text("Parent controls", style = MaterialTheme.typography.headlineSmall)
-        val waiting = now < lockedUntil
+        val waiting = remaining > 0
         OutlinedTextField(
             pin, { pin = it.filter(Char::isDigit) }, label = { Text("Parent PIN") }, singleLine = true, enabled = !waiting,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         )
-        if (waiting) Text("Too many tries. Wait ${(lockedUntil - now) / 1000 + 1} seconds.", color = MaterialTheme.colorScheme.error)
+        if (waiting) Text("Too many tries. Wait ${remaining / 1000 + 1} seconds.", color = MaterialTheme.colorScheme.error)
         msg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onCancel) { Text("Cancel") }
@@ -256,10 +270,10 @@ private fun MainActivity.PinGate(policy: Policy, onUnlock: () -> Unit, onCancel:
                     if (Pin.verify(pin, policy)) {
                         prefs.edit().putInt("fails", 0).apply(); onUnlock()
                     } else {
-                        val fails = prefs.getInt("fails", 0) + 1
-                        val wait = if (fails >= 5) (30_000L shl (fails - 5).coerceAtMost(7)) else 0L
-                        prefs.edit().putInt("fails", fails).putLong("lockedUntil", System.currentTimeMillis() + wait).apply()
-                        now = System.currentTimeMillis(); pin = ""; msg = "Wrong PIN"
+                        now = System.currentTimeMillis()
+                        fails += 1; failedAt = now
+                        prefs.edit().putInt("fails", fails).putLong("failedAt", now).commit()
+                        pin = ""; msg = "Wrong PIN"
                     }
                 }
             }) { Text("Unlock") }

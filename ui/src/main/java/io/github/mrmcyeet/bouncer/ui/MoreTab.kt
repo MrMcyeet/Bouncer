@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.mrmcyeet.bouncer.core.Codes
 import io.github.mrmcyeet.bouncer.core.CommandType
+import io.github.mrmcyeet.bouncer.core.Controls
 import kotlinx.coroutines.launch
 
 const val DEFAULT_AGENT_URL = "https://raw.githubusercontent.com/MrMcyeet/Bouncer/dist/bouncer-agent.apk"
@@ -93,6 +94,28 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
                 supportingContent = { Text("Only turn this on if no one else's fingerprint is saved on her phone. Android can't tell whose finger it is.") },
                 leadingContent = { Icon(Icons.Rounded.Fingerprint, null) },
                 trailingContent = { Switch(ui.policy.biometricUnlock, { v -> ui.act { ui.repo.setBiometricUnlock(v) } }) }, colors = clear,
+            )
+        }
+
+        SectionTitle("If the phone is wiped")
+        Group {
+            val mine = ui.me.googleId
+            val others = ui.policy.resetAccounts.count { it != mine }
+            ListItem(
+                headlineContent = { Text("Only my Google account can set it up again") },
+                supportingContent = {
+                    Text(
+                        (if (mine.isEmpty()) "Sign in to Bouncer Manager with Google to use this. " else "") +
+                            "A wipe from the phone's recovery menu removes Bouncer, and no setting can prevent it. With this on, the wiped phone can't be set up until you sign in on it with your Google account, so wiping it gets her nowhere." +
+                            (if (others > 0) " $others other parent account(s) can also unlock it." else "") +
+                            (ui.device.status.failures[Controls.FAIL_RESET]?.let { "\n$it" } ?: ""),
+                    )
+                },
+                leadingContent = { Icon(Icons.Rounded.RestartAlt, null) },
+                trailingContent = {
+                    Switch(mine.isNotEmpty() && mine in ui.policy.resetAccounts, { v -> ui.act { ui.repo.setResetAccount(mine, v) } }, enabled = mine.isNotEmpty())
+                },
+                colors = clear,
             )
         }
 

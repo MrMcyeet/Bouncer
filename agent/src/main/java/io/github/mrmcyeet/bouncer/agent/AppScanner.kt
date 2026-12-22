@@ -41,12 +41,14 @@ class AppScanner(private val ctx: Context) {
             "com.google.android.apps.safetyhub",
             "com.samsung.android.emergency",
         )
-        // Home screens.
+        // Home screens and the phone app (so emergency calls always work), but only the ones that came with the
+        // phone. An app from the Play Store can also call itself a home screen or a dialer, and must still
+        // wait for a parent like any other install.
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         pm.queryIntentActivities(home, PackageManager.ResolveInfoFlags.of(0)).forEach { set += it.activityInfo.packageName }
-        // Phone app, so emergency calls always work.
         runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()?.let { set += it }
         runCatching { ctx.getSystemService(TelecomManager::class.java).systemDialerPackage }.getOrNull()?.let { set += it }
+        set.retainAll { it == ctx.packageName || isSystem(it) }
         return set
     }
 

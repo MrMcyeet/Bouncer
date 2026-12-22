@@ -41,7 +41,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Who is using the control panel right now. */
-data class Me(val uid: String, val email: String)
+/** [googleId] is the signed-in parent's Google account number, when they signed in with Google. */
+data class Me(val uid: String, val email: String, val googleId: String = "")
 
 /** Everything a tab needs. */
 class DeviceUi(

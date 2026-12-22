@@ -163,6 +163,9 @@ class DeviceRepository(
         mergePolicy(mapOf("chrome" to map, "chromeAiModeOff" to false, "chromeGeminiOff" to false, "chromeBlockedUrls" to emptyList<String>()))
     }
     suspend fun setUninstallDenied(value: Boolean) = mergePolicy(mapOf("uninstallDenied" to value))
+    /** Adds or removes a parent's Google account from the ones that can set the phone up again after a wipe. */
+    suspend fun setResetAccount(googleId: String, on: Boolean) =
+        mergePolicy(mapOf("resetAccounts" to if (on) FieldValue.arrayUnion(googleId) else FieldValue.arrayRemove(googleId)))
     suspend fun setBiometricUnlock(value: Boolean) = mergePolicy(mapOf("biometricUnlock" to value))
 
     suspend fun setPin(pin: String) {

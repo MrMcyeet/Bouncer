@@ -45,8 +45,22 @@ service cloud.firestore {
 
       allow delete: if false;
 
+      // The parent PIN guards the controls on the phone itself, so the phone may only choose it during
+      // setup, before any parent's phone is linked. After that only a parent's phone can set or change it.
+      function pinUntouched() {
+        return (resource == null
+                ? !request.resource.data.keys().hasAny(['pinHash', 'pinSalt'])
+                : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pinHash', 'pinSalt']));
+      }
+      match /config/policy {
+        allow read: if member(deviceId);
+        allow create, update: if isManagerOf(deviceId)
+          || (isPhone(deviceId) && (deviceDoc(deviceId).managerUids.size() == 0 || pinUntouched()));
+        allow delete: if isManagerOf(deviceId);
+      }
+
       match /{sub}/{docId} {
-        allow read, write: if member(deviceId);
+        allow read, write: if member(deviceId) && !(sub == 'config' && docId == 'policy');
       }
     }
 

@@ -54,6 +54,7 @@ class WebWatcher : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         val pkg = event.packageName?.toString() ?: return
+        if (pkg in SETTINGS_APPS) { runCatching { guardOwnSwitch() }.onFailure { Log.w(TAG, "own switch", it) } }
         if (runCatching { guard.handle(event, pkg) }.onFailure { Log.w(TAG, "guard", it) }.getOrDefault(false)) return
         if (pkg !in BROWSERS) return
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
@@ -90,6 +91,29 @@ class WebWatcher : AccessibilityService() {
             Log.w(TAG, "event", e)
         } finally {
             runCatching { root.recycle() }
+        }
+    }
+
+    private var lastOwnSwitchBack = 0L
+    private val ownDescription by lazy { getString(R.string.web_watcher_desc).take(60) }
+
+    /**
+     * Steps back out of Bouncer's own page in Settings → Accessibility, where this service could be switched
+     * off. Only while a parent's rules depend on it; the page is recognised by the description shown on it.
+     */
+    private fun guardOwnSwitch() {
+        if (!Agent.guardsOwnSwitch()) return
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() !in SETTINGS_APPS) return
+        val hits = root.findAccessibilityNodeInfosByText(ownDescription)
+        if (hits.isNullOrEmpty()) return
+        val now = System.currentTimeMillis()
+        if (now - lastOwnSwitchBack < 400) return
+        lastOwnSwitchBack = now
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (now - lastBlockToast > 4000) {
+            lastBlockToast = now
+            runCatching { Toast.makeText(this, "Bouncer: only a parent can change this", Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -181,7 +205,7 @@ class WebWatcher : AccessibilityService() {
     /** Asks Android for events from just the apps that matter right now. */
     private fun updateScope() {
         guard.reset()
-        val want = BROWSERS + Agent.guardedApps()
+        val want = BROWSERS + Agent.guardedApps() + (if (Agent.guardsOwnSwitch()) SETTINGS_APPS else emptySet())
         val info = serviceInfo ?: return
         if (info.packageNames?.toSet() == want) return
         info.packageNames = want.toTypedArray()
@@ -197,5 +221,14 @@ class WebWatcher : AccessibilityService() {
         private const val TAG = "WebWatcher"
         /** The one browser Bouncer reads (Chrome, by the parent's choice). Apps with blocked screens are added in updateScope. */
         val BROWSERS = setOf("com.android.chrome")
+        /** Where Android keeps the Accessibility pages: the Settings app, and Samsung's separate one. */
+        val SETTINGS_APPS = setOf("com.android.settings", "com.samsung.accessibility")
+
+        /** Whether the service is switched on in Android's settings, even if it hasn't connected yet. */
+        fun enabledInSettings(ctx: android.content.Context): Boolean {
+            val on = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            val me = android.content.ComponentName(ctx, WebWatcher::class.java)
+            return on.split(':').any { android.content.ComponentName.unflattenFromString(it) == me }
+        }
     }
 }
