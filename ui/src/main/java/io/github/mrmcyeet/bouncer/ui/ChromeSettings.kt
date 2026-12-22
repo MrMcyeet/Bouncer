@@ -275,17 +275,17 @@ internal fun ChromePage(ui: DeviceUi, modifier: Modifier, onOpenLog: () -> Unit)
 }
 
 /** The outline of row [i] of [n] in a block: big corners on the block's ends, small ones between rows. */
-private fun segment(i: Int, n: Int): Shape {
+internal fun segment(i: Int, n: Int): Shape {
     val top = if (i == 0) 20.dp else 4.dp
     val bottom = if (i == n - 1) 20.dp else 4.dp
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
 /** Gives a row its own filled, rounded tile with a sliver of space around it, so it reads as a button. */
-private fun Modifier.rowFrame(shape: Shape) = fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape)
+internal fun Modifier.rowFrame(shape: Shape) = fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.dp).clip(shape)
 
 @Composable
-private fun rowColors() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+internal fun rowColors() = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
 
 @Composable
 private fun PolicyRow(p: ChromePolicy, value: Any?, chromeMajor: Int?, shape: Shape, onOpen: () -> Unit, onSet: (Any?) -> Unit) {

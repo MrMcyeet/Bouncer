@@ -56,8 +56,8 @@ class ScreenshotTest {
         id = "phone1", name = "Daughter's phone", manufacturer = "samsung", model = "SM-A536U", sdkInt = 36,
         agentVersion = "0.1.1", deviceUid = "phone1", managerUids = listOf("parent1", "parent2"),
         managerEmails = mapOf("parent1" to "parent@example.com", "parent2" to "other.parent@example.com"),
-        capabilities = Capabilities(controls = Controls.all.map { it.key }, canDisableStatusBar = true),
-        status = DeviceStatus(lastSeen = ago(4), appliedAt = ago(4), isDeviceOwner = true, batteryPercent = 72, pendingCount = 2,
+        capabilities = Capabilities(controls = Controls.all.map { it.key }, canDisableStatusBar = true, blockScreens = true),
+        status = DeviceStatus(lastSeen = ago(4), appliedAt = ago(4), isDeviceOwner = true, batteryPercent = 72, pendingCount = 2, watcherOn = true,
             location = io.github.mrmcyeet.bouncer.core.LocationFix(41.8789, -87.6359, 18f, ago(4))),
     )
     private val policy = Policy(
@@ -70,8 +70,9 @@ class ScreenshotTest {
         apps = mapOf(
             "com.sample.messages" to AppState.ALLOWED, "com.sample.camera" to AppState.ALLOWED, "com.sample.music" to AppState.ALLOWED,
             "com.sample.homework" to AppState.ALLOWED, "com.sample.maps" to AppState.ALLOWED, "com.sample.browser" to AppState.BLOCKED,
-            "com.sample.videos" to AppState.BLOCKED,
+            "com.sample.videos" to AppState.BLOCKED, "com.google.android.youtube" to AppState.ALLOWED,
         ),
+        blockedScreens = mapOf("com.google.android.youtube" to listOf("*settings")),
         pinHash = "set", pinSalt = "set", dnsHost = "family.adguard-dns.com",
     )
     private val inventory = Inventory(
@@ -81,6 +82,7 @@ class ScreenshotTest {
             "com.sample.maps" to AppInfo("Maps", system = false), "com.sample.browser" to AppInfo("Web Browser", system = false), "com.android.chrome" to AppInfo("Chrome", system = true, versionName = "151.0.7812.60"),
             "com.sample.videos" to AppInfo("Video Shorts", system = false), "com.sample.game" to AppInfo("Block Builder Game", system = false),
             "com.sample.phone" to AppInfo("Phone", system = true, essential = true),
+            "com.google.android.youtube" to AppInfo("YouTube", system = true, versionName = "21.49"),
             "com.sample.oem" to AppInfo("Phone Maker Extras", system = true),
             "com.sample.filter" to AppInfo("Filter VPN", system = false, vpn = true),
         ),
@@ -123,6 +125,23 @@ class ScreenshotTest {
     @Test fun disableBuiltIn() = deviceTab("14-disable-built-in-app", 1) {
         rule.onNodeWithText("Phone Maker Extras").performClick()
     }
+    private fun scrollToKey(text: String) = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
+        .performScrollToNode(androidx.compose.ui.test.hasText(text))
+    @Test fun blockedScreens() = deviceTab("24-blocked-screens", 1) {
+        scrollToKey("YouTube"); rule.onNodeWithText("YouTube").performClick()
+        rule.waitForIdle(); scrollToKey("Actions")
+    }
+    @Test fun chooseScreen() = shot("25-choose-a-screen") {
+        val pkg = "com.google.android.youtube"
+        fun s(name: String, main: Boolean = false) = io.github.mrmcyeet.bouncer.core.AppScreen("$pkg.sample.$name", main = main)
+        io.github.mrmcyeet.bouncer.ui.ScreensContent(
+            "YouTube", setOf("*settings"), watcherOn = true, timedOut = false, onBack = {}, onSet = { _, _ -> },
+            screens = io.github.mrmcyeet.bouncer.core.AppScreens(
+                listOf(s("HomeActivity", true), s("SettingsActivity"), s("LiveCreationActivity"), s("UploadActivity"), s("SearchActivity")),
+                listOf("$pkg.sample.SettingsActivity", "$pkg.sample.UploadActivity", "$pkg.sample.HomeActivity"), ago(0)),
+        )
+    }
+
     // Sample browsing on a fixed clock (Mon Dec 21 2026, 5:00 PM, Chicago), several days back.
     private val webNow = java.time.ZonedDateTime.of(2026, 12, 21, 17, 0, 0, 0, java.time.ZoneId.of("America/Chicago"))
     private val webPages: List<io.github.mrmcyeet.bouncer.core.BrowsePage> by lazy {

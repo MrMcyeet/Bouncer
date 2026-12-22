@@ -5,5 +5,5 @@
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:packageNames="com.android.chrome"
-    android:notificationTimeout="300"
+    android:notificationTimeout="0"
     android:description="@string/web_watcher_desc" />

@@ -24,6 +24,7 @@ import io.github.mrmcyeet.bouncer.core.DeviceRepository
 import io.github.mrmcyeet.bouncer.core.Pairing
 import io.github.mrmcyeet.bouncer.core.Paths
 import io.github.mrmcyeet.bouncer.core.Policy
+import io.github.mrmcyeet.bouncer.core.ScreenRules
 import io.github.mrmcyeet.bouncer.core.chromeSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ import java.security.MessageDigest
 @SuppressLint("StaticFieldLeak")
 object Agent {
     private const val TAG = "Agent"
+    private const val SCREEN_BROWSE_MS = 10 * 60_000L
     private lateinit var ctx: Context
     // Background work must never close the app: note the error and carry on.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> CrashLog.record(e) })
@@ -81,7 +83,62 @@ object Agent {
     fun onWebWatcherState(on: Boolean) {
         webWatcherOn = on
         val r = repo() ?: return
-        scope.launch { runCatching { r.deviceRef.update("status.webLogOn", on && webPolicyOn()).await() } }
+        scope.launch {
+            runCatching { r.deviceRef.update("status.webLogOn", on && webPolicyOn(), "status.watcherOn", on).await() }
+            if (_policy.value?.blockedScreens?.any { it.value.isNotEmpty() } == true) applyNow(r) // refresh the "switched off" warning
+        }
+    }
+
+    // ---- Blocked screens inside apps ----
+
+    /** The app whose screens a parent is looking through, and until when. */
+    @Volatile private var browsingApp: String? = null
+    @Volatile private var browsingUntil = 0L
+    private val seenScreens = LinkedHashSet<String>()
+    private var browsingJob: Job? = null
+
+    /** Apps the accessibility service needs to hear from. */
+    fun guardedApps(): Set<String> =
+        _policy.value?.blockedScreens?.filterValues { it.isNotEmpty() }?.keys.orEmpty() +
+            listOfNotNull(browsingApp?.takeIf { System.currentTimeMillis() < browsingUntil })
+
+    fun isBlockedScreen(pkg: String, cls: String): Boolean =
+        ScreenRules.isBlocked(cls, _policy.value?.blockedScreens?.get(pkg).orEmpty())
+
+    /** A screen came to the front. Only passed on for the app a parent is looking through right now. */
+    fun onScreenSeen(pkg: String, cls: String) {
+        if (pkg != browsingApp || System.currentTimeMillis() >= browsingUntil) return
+        val r = repo() ?: return
+        val list = synchronized(seenScreens) { seenScreens.remove(cls); seenScreens.add(cls); seenScreens.toList().asReversed().take(20) }
+        scope.launch { runCatching { r.screensRef.document(pkg).update("seen", list, "updatedAt", FieldValue.serverTimestamp()).await() } }
+    }
+
+    /** Sends the parents every screen in [pkg], then reports the ones opened over the next ten minutes. */
+    private suspend fun listScreens(repo: DeviceRepository, pkg: String): Int {
+        val all = scanner.screens(pkg)
+        synchronized(seenScreens) { seenScreens.clear() }
+        repo.screensRef.document(pkg).set(mapOf("all" to all, "seen" to emptyList<String>(), "updatedAt" to FieldValue.serverTimestamp())).await()
+        browsingApp = pkg
+        browsingUntil = System.currentTimeMillis() + SCREEN_BROWSE_MS
+        WebWatcher.refresh()
+        browsingJob?.cancel()
+        browsingJob = scope.launch { delay(SCREEN_BROWSE_MS + 1000); browsingApp = null; WebWatcher.refresh() }
+        return all.size
+    }
+
+    /** Why an app's blocked screens can't be enforced, if they can't. */
+    private fun screenFailures(p: Policy): Map<String, String> = buildMap {
+        for ((pkg, rules) in p.blockedScreens) {
+            if (rules.isEmpty() || !scanner.isInstalled(pkg)) continue
+            if (!webWatcherOn) {
+                put(Controls.FAIL_SCREENS + pkg, "Bouncer is switched off under Settings → Accessibility on her phone, so its blocked screens still open.")
+                continue
+            }
+            val names = runCatching { scanner.screens(pkg).map { it.cls } }.getOrNull() ?: continue
+            val missing = rules.filter { rule -> names.none { ScreenRules.matches(rule, it) } }
+            if (missing.isNotEmpty()) put(Controls.FAIL_SCREENS + pkg,
+                "The app has no screen called " + missing.joinToString { if (it == ScreenRules.SETTINGS) "settings" else ScreenRules.title(it) } + ". Pick it from the app's list of screens instead.")
+        }
     }
 
     private fun webPolicyOn() = _policy.value?.webLog == true
@@ -140,6 +197,7 @@ object Agent {
     private fun capabilities() = mapOf(
         "controls" to enforcer.supported(),
         "canDisableStatusBar" to enforcer.canDisableStatusBar(),
+        "blockScreens" to true,
     )
 
     private suspend fun ensureDeviceDoc(uid: String, repo: DeviceRepository) {
@@ -193,6 +251,7 @@ object Agent {
         listeners += repo.policyRef.addSnapshotListener { snap, e ->
             if (e != null) { Log.w(TAG, "policy listen", e); return@addSnapshotListener }
             _policy.value = runCatching { snap?.toObject<Policy>() }.onFailure { CrashLog.record(it) }.getOrNull() ?: Policy()
+            WebWatcher.refresh()
             scope.launch { applyNow(repo) }
         }
         listeners += repo.deviceRef.addSnapshotListener { snap, _ ->
@@ -214,7 +273,7 @@ object Agent {
     /** Re-applies the whole policy. Safe to call often. */
     suspend fun applyNow(repo: DeviceRepository) = applyMutex.withLock {
         val p = _policy.value ?: return@withLock
-        val failures = enforcer.apply(p)
+        val failures = enforcer.apply(p) + screenFailures(p)
         requestNewApps(repo, p)
         refreshInventory(repo) // permission states may have changed; uploads only when something did
         runCatching {
@@ -224,6 +283,7 @@ object Agent {
                 "status.lastSeen" to FieldValue.serverTimestamp(),
                 "status.isDeviceOwner" to enforcer.isOwner,
                 "status.webLogOn" to (webWatcherOn && p.webLog),
+                "status.watcherOn" to webWatcherOn,
             ))
         }
     }
@@ -261,6 +321,7 @@ object Agent {
         packageJob?.cancel()
         packageJob = scope.launch {
             delay(1500) // several broadcasts arrive per install
+            WebWatcher.refresh()
             applyNow(r)
             refreshInventory(r)
         }
@@ -344,6 +405,10 @@ object Agent {
                     if (scanner.isRemovedSystem(c.arg)) finish(repo, id, false, "Android wouldn't restore it")
                     else { finish(repo, id, true, "Restored " + (scanner.info(c.arg, false)?.label ?: c.arg)); onPackagesChanged() }
                 }
+                CommandType.LIST_SCREENS -> {
+                    if (!scanner.isInstalled(c.arg)) finish(repo, id, false, "That app isn't on the phone")
+                    else finish(repo, id, true, "Found ${listScreens(repo, c.arg)} screens")
+                }
                 CommandType.LOCATE -> finish(repo, id, true, if (reportLocation(repo, forceOn = true)) "Location updated" else "Couldn't get a location")
                 CommandType.FIND -> {
                     val what = c.arg.split(',').map { it.trim() }.toSet()
@@ -380,6 +445,8 @@ object Agent {
                     listeners.forEach { it.remove() }
                     enforcer.releaseAll()
                     enforcer.leaveManagement()
+                    _policy.value = Policy() // stop enforcing blocked screens and addresses too
+                    WebWatcher.refresh()
                 }
                 else -> finish(repo, id, false, "Unknown command")
             }
