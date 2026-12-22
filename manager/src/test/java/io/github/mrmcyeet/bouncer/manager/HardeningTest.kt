@@ -97,6 +97,8 @@ class HardeningTest {
         assertTrue(UrlRules.isBlocked("12ft.io/proxy?q=https%3A%2F%2Fyoutube.com%2Fwatch", blocked, emptyList()))
         assertTrue(UrlRules.isBlocked("someproxy.example/browse?url=http://m.youtube.com/", blocked, emptyList()))
         assertFalse(UrlRules.isBlocked("web.archive.org/web/2024/https://example.org/", blocked, emptyList()))
+        assertTrue(UrlRules.isBlocked("translate.google.com/translate?sl=auto&u=https://youtube.com&x=1", blocked, emptyList()))
+        assertTrue(UrlRules.isBlocked("translate.yandex.com/translate?url=https%3A%2F%2Fwww.reddit.com%2Fanswers&lang=en", blocked, emptyList()))
         assertFalse(UrlRules.isBlocked("wikipedia-org.translate.goog/wiki/Cat", blocked, emptyList()))
         // An allowed page stays allowed through a pass-through too.
         assertFalse(UrlRules.isBlocked("youtube-com.translate.goog/kids", blocked, listOf("youtube.com/kids")))

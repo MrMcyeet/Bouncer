@@ -11,7 +11,8 @@ object UrlRules {
     private fun split(raw: String, isUrl: Boolean = false): Parts? {
         var s = raw.trim()
         if (s.isEmpty()) return null
-        val scheme = if (s.contains("://")) s.substringBefore("://").lowercase().also { s = s.substringAfter("://") } else ""
+        // Only a scheme at the very start counts; "://" further in belongs to an address carried inside this one.
+        val scheme = if (Regex("^[A-Za-z*][A-Za-z0-9+.*-]*://").containsMatchIn(s)) s.substringBefore("://").lowercase().also { s = s.substringAfter("://") } else ""
         s = s.substringBefore('#')
         val query = if (s.contains('?')) s.substringAfter('?').split('&').filter { it.isNotEmpty() }.map { if (isUrl) decode(it) else it } else emptyList()
         s = s.substringBefore('?')
@@ -75,7 +76,12 @@ object UrlRules {
         }
         val rest = u.path + if (u.query.isEmpty()) "" else "?" + u.query.joinToString("&")
         // The path was tidied to single slashes, so an address inside it reads "https:/host".
-        Regex("https?:/+", RegexOption.IGNORE_CASE).find(rest)?.let { m -> out += rest.substring(m.range.last + 1) }
+        Regex("https?:/+", RegexOption.IGNORE_CASE).find(rest)?.let { m ->
+            val inner = rest.substring(m.range.last + 1)
+            out += inner
+            // Inside a "?u=..." the address ends at the next "&"; what follows belongs to the outer page.
+            if ('&' in inner) out += inner.substringBefore('&')
+        }
         return out
     }
 

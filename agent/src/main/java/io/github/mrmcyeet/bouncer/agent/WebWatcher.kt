@@ -95,7 +95,7 @@ class WebWatcher : AccessibilityService() {
     }
 
     private var lastOwnSwitchBack = 0L
-    private val ownDescription by lazy { getString(R.string.web_watcher_desc).take(60) }
+    private val ownDescription by lazy { getString(R.string.web_watcher_desc).take(32) } // short, in case the page cuts the text off
 
     /**
      * Steps back out of Bouncer's own page in Settings → Accessibility, where this service could be switched
