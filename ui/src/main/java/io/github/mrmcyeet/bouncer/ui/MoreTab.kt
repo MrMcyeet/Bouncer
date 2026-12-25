@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GroupAdd
@@ -77,6 +78,13 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
                 headlineContent = { Text("Name") }, supportingContent = { Text(ui.device.name.ifBlank { ui.device.model }) },
                 leadingContent = { Icon(Icons.Rounded.Badge, null) },
                 trailingContent = { IconButton(onClick = { dialog = "rename" }) { Icon(Icons.Rounded.Edit, "Rename") } }, colors = clear,
+            )
+            // Her phone's own sign-in can't reach other phones, so this is only in Bouncer Manager.
+            if (!ui.local) ListItem(
+                headlineContent = { Text("Copy setup to another phone") },
+                supportingContent = { Text("Copies every setting, app rule and permission to another phone you manage. Only the name stays.") },
+                leadingContent = { Icon(Icons.Rounded.ContentCopy, null) },
+                modifier = Modifier.clickableItem { dialog = "copy" }, colors = clear,
             )
         }
 
@@ -160,6 +168,7 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
 
     when (dialog) {
         "rename" -> TextDialog("Rename phone", "Name", ui.device.name, onDismiss = { dialog = null }) { ui.act("Renamed") { ui.repo.rename(it) } }
+        "copy" -> CopySetupDialog(ui, onDismiss = { dialog = null })
         "pin" -> PinDialog(onDismiss = { dialog = null }) { ui.act("PIN updated") { ui.repo.setPin(it) } }
         "invite" -> InviteDialog(ui, onDismiss = { dialog = null })
         "wifi" -> WifiDialog(ui, onDismiss = { dialog = null })
