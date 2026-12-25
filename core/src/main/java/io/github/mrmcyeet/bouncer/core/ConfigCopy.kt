@@ -35,7 +35,7 @@ data class CopyPlan(
  */
 object ConfigCopy {
     /** Policy fields that hold one entry per app: maps keyed by package, then lists of packages. */
-    private val APP_MAPS = listOf("apps", "appPermissions", "blockedScreens")
+    private val APP_MAPS = listOf("apps", "appPermissions", "blockedScreens", "keepRemoved")
     private val APP_LISTS = listOf("uninstallBlocked", "noMobileData")
     private val PIN = listOf("pinHash", "pinSalt")
     private val META = listOf("updatedAt", "updatedBy")

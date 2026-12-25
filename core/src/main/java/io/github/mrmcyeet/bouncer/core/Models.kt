@@ -49,6 +49,8 @@ data class Policy(
     val chrome: Map<String, Any> = emptyMap(),
     /** Package -> screens inside that app she can't open: class names, or [ScreenRules.SETTINGS]. */
     val blockedScreens: Map<String, List<String>> = emptyMap(),
+    /** Built-in app -> whether to remove it again when a system update brings it back. See [KeptRemoved]. */
+    val keepRemoved: Map<String, Boolean> = emptyMap(),
     /** Older switches from 0.6.2/0.6.3, folded into [chromeSettings]. */
     val chromeAiModeOff: Boolean = false,
     val chromeGeminiOff: Boolean = false,
@@ -99,6 +101,8 @@ data class Capabilities(
     val canDisableStatusBar: Boolean = false,
     /** The Bouncer version on the phone can block single screens inside apps. */
     val blockScreens: Boolean = false,
+    /** The Bouncer version on the phone removes built-in apps again when they come back. */
+    val keepRemoved: Boolean = false,
 )
 
 data class DeviceStatus(

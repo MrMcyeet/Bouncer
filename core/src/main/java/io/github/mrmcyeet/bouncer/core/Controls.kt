@@ -63,6 +63,9 @@ object Controls {
     /** Followed by a package name: that app's blocked screens. */
     const val FAIL_SCREENS = "screens:"
 
+    /** Followed by a package name: a removed app that came back and couldn't be removed again. */
+    const val FAIL_REMOVE = "removed:"
+
     val all: List<Control> = listOf(
         // Network
         ur("no_config_wifi", Category.NETWORK, "Wi‑Fi settings", "Can't change Wi‑Fi networks or settings."),
