@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, updateDoc, arrayUnion, collection, query, where, getDocs, Timestamp, serverTimestamp, addDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, arrayUnion, collection, query, where, getDocs, Timestamp, serverTimestamp, addDoc, writeBatch } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'bouncer-test', firestore: { rules: fs.readFileSync(process.argv[2], 'utf8'), host: '127.0.0.1', port: 8080 } });
 const db = (u) => env.authenticatedContext(u).firestore();
@@ -41,6 +41,20 @@ await t('B joins with invite', assertSucceeds(updateDoc(doc(B, 'devices/phone1')
 await t('B writes policy', assertSucceeds(setDoc(doc(B, 'devices/phone1/config/policy'), { apps: { 'com.x': 'allowed' } }, { merge: true })));
 await t('B lists devices', assertSucceeds(getDocs(query(collection(B, 'devices'), where('managerUids', 'array-contains', 'parentB')))));
 await t('manager cannot hijack deviceUid', assertFails(updateDoc(doc(B, 'devices/phone1'), { deviceUid: 'parentB' })));
+// Copying one phone's setup to another (ConfigCopy): A manages phone1 and phone2, B only phone1.
+const P2 = db('phone2');
+await assertSucceeds(setDoc(doc(P2, 'devices/phone2'), { deviceUid: 'phone2', managerUids: ['parentA'], managerEmails: { parentA: 'a@x' }, enrollCode: 'ENROLLCODE1', name: 'Tablet', status: {} }));
+await assertSucceeds(setDoc(doc(P2, 'devices/phone2/requests/com.x'), { status: 'blocked' }));
+const copy = (by) => {
+  const w = writeBatch(by);
+  w.set(doc(by, 'devices/phone2/config/policy'), { controls: { no_sms: true }, pinHash: 'h', pinSalt: 's' });
+  w.delete(doc(by, 'devices/phone2/requests/com.x'));
+  w.update(doc(by, 'devices/phone2'), { managerUids: arrayUnion('parentB'), 'managerEmails.parentB': 'b@x' });
+  return w.commit();
+};
+await t('B cannot copy to a phone B does not manage', assertFails(copy(B)));
+await t('phone1 cannot copy itself to phone2', assertFails(copy(P)));
+await t('A copies phone1 setup and parents to phone2', assertSucceeds(copy(A)));
 console.log(n ? `${n} FAILED` : 'ALL PASSED');
 await env.cleanup();
 process.exit(n ? 1 : 0);
