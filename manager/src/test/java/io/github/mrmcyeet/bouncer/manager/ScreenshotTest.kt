@@ -125,6 +125,14 @@ class ScreenshotTest {
     @Test fun disableBuiltIn() = deviceTab("14-disable-built-in-app", 1) {
         rule.onNodeWithText("Phone Maker Extras").performClick()
     }
+    @Test fun keptRemoved() = shot("31-keep-it-removed") {
+        val gone = inventory.copy(apps = inventory.apps + ("com.sample.store" to AppInfo("Phone Maker Store", system = true, removed = true)))
+        DeviceScreenContent(DeviceRepository("phone1", { "parent1" }), device.copy(capabilities = device.capabilities.copy(keepRemoved = true)), policy.copy(keepRemoved = mapOf("com.sample.store" to true)), gone, requests, me, false, onBack = {}, initialTab = 1)
+    }.also {
+        scrollToKey("Phone Maker Store"); rule.onNodeWithText("Phone Maker Store").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Keep it removed").assertExists()
+        rule.onRoot().captureRoboImage("$out/31-keep-it-removed.png")
+    }
     private fun scrollToKey(text: String) = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
         .performScrollToNode(androidx.compose.ui.test.hasText(text))
     @Test fun blockedScreens() = deviceTab("24-blocked-screens", 1) {

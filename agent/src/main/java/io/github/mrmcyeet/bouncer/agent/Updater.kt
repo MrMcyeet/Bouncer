@@ -7,11 +7,14 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 /** Silent installs and uninstalls, which only a device owner may do. */
 object Updater {
@@ -140,6 +143,21 @@ object Updater {
         }
         installer.uninstall(pkg, sender)
     }
+
+    private val waiting = ConcurrentHashMap<String, CompletableDeferred<String?>>()
+
+    /** Same as [uninstall], but waits for Android's answer: null when the app is gone, otherwise why it isn't. */
+    suspend fun uninstallAndWait(ctx: Context, pkg: String, label: String = pkg, commandId: String? = null, builtIn: Boolean = false): String? {
+        val answer = CompletableDeferred<String?>()
+        waiting[pkg] = answer
+        return try {
+            uninstall(ctx, pkg, label, commandId, builtIn)
+            withTimeoutOrNull(30_000) { arrayOf(answer.await()) }.let { if (it == null) "Android didn't answer" else it[0] }
+        } finally { waiting.remove(pkg, answer) }
+    }
+
+    /** [InstallResultReceiver] got the answer for an uninstall. */
+    fun uninstallEnded(pkg: String, problem: String?) { waiting[pkg]?.complete(problem) }
 
     private const val DELETE_SYSTEM_APP = 0x4 // PackageManager.DELETE_SYSTEM_APP, not in the public SDK
 }

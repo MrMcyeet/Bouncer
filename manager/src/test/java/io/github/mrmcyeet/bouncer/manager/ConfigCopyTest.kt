@@ -22,7 +22,7 @@ class ConfigCopyTest {
         controls = mapOf("no_config_wifi" to true, "no_sms" to false), apps = mapOf("a" to "allowed", "b" to "blocked", "c" to "disabled"),
         dnsHost = "dns.example", vpnPackage = "v", vpnLockdown = false, appPermissions = mapOf("a" to mapOf("CAMERA" to "deny")),
         uninstallBlocked = listOf("a"), noMobileData = listOf("a"), webLog = true, webNoiseHosts = listOf("ads.example"),
-        chrome = mapOf("AIModeSettings" to 1L, "URLBlocklist" to listOf("x.com")), blockedScreens = mapOf("a" to listOf("*settings")),
+        chrome = mapOf("AIModeSettings" to 1L, "URLBlocklist" to listOf("x.com")), blockedScreens = mapOf("a" to listOf("*settings")), keepRemoved = mapOf("bloat" to true),
         chromeAiModeOff = true, chromeGeminiOff = true, chromeBlockedUrls = listOf("y.com"),
         uninstallDenied = false, pinHash = "h", pinSalt = "s", biometricUnlock = true, updatedAt = Timestamp.now(), updatedBy = "p1",
     )
