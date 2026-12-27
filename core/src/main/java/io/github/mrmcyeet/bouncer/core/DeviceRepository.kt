@@ -144,6 +144,15 @@ class DeviceRepository(
 
     suspend fun setDns(host: String) = mergePolicy(mapOf("dnsHost" to host.trim().lowercase()))
     suspend fun setVpn(pkg: String, lockdown: Boolean) = mergePolicy(mapOf("vpnPackage" to pkg, "vpnLockdown" to lockdown))
+    /**
+     * Sets one Chrome policy, or clears it when [value] is null. [current] is the policy as loaded, so the
+     * older switches move into the new map the first time anything changes.
+     */
+    suspend fun setChromePolicy(current: Policy, name: String, value: Any?) {
+        val map = HashMap<String, Any>(current.chromeSettings().filterKeys { it !in current.chrome })
+        map[name] = value ?: FieldValue.delete()
+        mergePolicy(mapOf("chrome" to map, "chromeAiModeOff" to false, "chromeGeminiOff" to false, "chromeBlockedUrls" to emptyList<String>()))
+    }
     suspend fun setUninstallDenied(value: Boolean) = mergePolicy(mapOf("uninstallDenied" to value))
     suspend fun setBiometricUnlock(value: Boolean) = mergePolicy(mapOf("biometricUnlock" to value))
 

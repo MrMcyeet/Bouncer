@@ -59,6 +59,7 @@ object Controls {
     /** Keys used in DeviceStatus.failures for the web filter. */
     const val FAIL_DNS = "dns"
     const val FAIL_VPN = "vpn"
+    const val FAIL_CHROME = "chrome"
 
     val all: List<Control> = listOf(
         // Network

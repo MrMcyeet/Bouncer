@@ -24,6 +24,7 @@ import io.github.mrmcyeet.bouncer.core.DeviceRepository
 import io.github.mrmcyeet.bouncer.core.Pairing
 import io.github.mrmcyeet.bouncer.core.Paths
 import io.github.mrmcyeet.bouncer.core.Policy
+import io.github.mrmcyeet.bouncer.core.chromeSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -84,6 +85,14 @@ object Agent {
     }
 
     private fun webPolicyOn() = _policy.value?.webLog == true
+
+    /** True when Chrome's blocked addresses cover [url] and the allowed addresses don't. */
+    fun isBlockedAddress(url: String): Boolean {
+        val chrome = _policy.value?.chromeSettings() ?: return false
+        fun list(name: String) = (chrome[name] as? List<*>)?.map { it.toString() }.orEmpty()
+        val blocked = list("URLBlocklist")
+        return blocked.isNotEmpty() && io.github.mrmcyeet.bouncer.core.UrlRules.isBlocked(url, blocked, list("URLAllowlist"))
+    }
 
     /** The web-watcher offers a page; keep it only when the parent switched the log on. */
     fun logBrowsing(host: String, url: String, title: String) {

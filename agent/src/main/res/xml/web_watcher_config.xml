@@ -4,6 +4,6 @@
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
-    android:packageNames="org.cromite.cromite"
+    android:packageNames="com.android.chrome"
     android:notificationTimeout="300"
     android:description="@string/web_watcher_desc" />

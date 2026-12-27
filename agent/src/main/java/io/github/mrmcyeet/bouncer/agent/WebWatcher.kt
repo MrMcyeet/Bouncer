@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 
 /**
  * Keeps the web-activity log the parents can see. It watches the browser, reads the address bar and
@@ -18,13 +19,16 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 class WebWatcher : AccessibilityService() {
 
-    // Cromite (Chromium-based) shows the address in an editable "url_bar".
+    // Chrome shows the address in an editable "url_bar".
     private val urlBarIds = listOf("url_bar")
 
     private var lastHost = ""
     private var lastUrl = ""
     private var lastAt = 0L
     private var lastCustomTabReopen = 0L
+    private var inCustomTab = false
+    private var lastBlockBack = 0L
+    private var lastBlockToast = 0L
 
     override fun onServiceConnected() {
         Agent.init(applicationContext)
@@ -45,7 +49,7 @@ class WebWatcher : AccessibilityService() {
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
         try {
             // An in-app custom tab: lift the link out into the normal browser.
-            if (isCustomTab(event, root, pkg)) {
+            if (isCustomTab(event)) {
                 val url = readUrl(root, pkg)
                 if (url != null) reopenInBrowser(pkg, url)
                 return
@@ -53,6 +57,18 @@ class WebWatcher : AccessibilityService() {
             val url = readUrl(root, pkg) ?: return
             val host = hostOf(url) ?: return
             val now = System.currentTimeMillis()
+            // Chrome's own blocklist only stops real page loads. A site that swaps pages in place (Reddit,
+            // Google's AI Mode tab) slips past it, so when a blocked address shows up here, step back out.
+            if (Agent.isBlockedAddress(url)) {
+                if (now - lastBlockBack > 800) {
+                    lastBlockBack = now
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (now - lastBlockToast > 4000) {
+                        lastBlockToast = now
+                        runCatching { Toast.makeText(this, "Bouncer: this page is blocked", Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }
             // One record per page: ignore the same address, and anything within a couple of seconds.
             if (url == lastUrl) return
             if (host == lastHost && now - lastAt < 2000) return
@@ -72,9 +88,12 @@ class WebWatcher : AccessibilityService() {
         for (id in urlBarIds) {
             // The view id is namespaced by the browser's own package.
             val nodes = runCatching { root.findAccessibilityNodeInfosByViewId("$pkg:id/$id") }.getOrNull()
+            // While she is typing in the address bar its text isn't the page that's open.
+            val typing = nodes?.any { it.isFocused } == true
             val hit = nodes?.firstOrNull { !it.text.isNullOrBlank() }
             val text = hit?.text?.toString()
             nodes?.forEach { runCatching { it.recycle() } }
+            if (typing) return null
             if (!text.isNullOrBlank()) return normalize(text)
         }
         // Fall back to scanning editable nodes for something that looks like an address.
@@ -96,14 +115,18 @@ class WebWatcher : AccessibilityService() {
         return null
     }
 
-    private fun isCustomTab(event: AccessibilityEvent, root: AccessibilityNodeInfo, pkg: String): Boolean {
-        val cls = event.className?.toString().orEmpty()
-        if (cls.contains("CustomTab", ignoreCase = true)) return true
-        // Custom tabs show the host app's own close (X) button with this id.
-        val x = runCatching { root.findAccessibilityNodeInfosByViewId("$pkg:id/close_button") }.getOrNull()
-        val present = !x.isNullOrEmpty()
-        x?.forEach { runCatching { it.recycle() } }
-        return present
+    /**
+     * True while the browser's front screen is an in-app custom tab. Only the screen's own class name is
+     * trusted: a close (X) button also appears on ordinary pages (e.g. the "Sign in with Google" sheet),
+     * and treating that as a custom tab reopened the page in a loop.
+     */
+    private fun isCustomTab(event: AccessibilityEvent): Boolean {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val cls = event.className?.toString().orEmpty()
+            // Dialogs and sheets report widget classes; only a real screen (an Activity) changes the answer.
+            if (cls.endsWith("Activity")) inCustomTab = cls.contains("CustomTab", ignoreCase = true)
+        }
+        return inCustomTab
     }
 
     private fun reopenInBrowser(browserPkg: String, url: String) {
@@ -147,7 +170,7 @@ class WebWatcher : AccessibilityService() {
 
     companion object {
         private const val TAG = "WebWatcher"
-        /** The one browser Bouncer reads (Cromite, by the parent's choice). Not surfaced in the UI. */
-        val BROWSERS = setOf("org.cromite.cromite")
+        /** The one browser Bouncer reads (Chrome, by the parent's choice). Keep in step with packageNames in res/xml/web_watcher_config.xml. */
+        val BROWSERS = setOf("com.android.chrome")
     }
 }
