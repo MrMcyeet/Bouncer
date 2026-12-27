@@ -35,6 +35,7 @@ class DeviceRepository(
     val commandsRef = deviceRef.collection("commands")
     val iconsRef = deviceRef.collection("icons")
     val webRef = deviceRef.collection("web")
+    val screensRef = deviceRef.collection("screens")
 
     fun device(): Flow<DeviceDoc?> = deviceRef.snapshots().map { s -> s.toObject<DeviceDoc>()?.copy(id = s.id) }.quiet()
     fun policy(): Flow<Policy> = policyRef.snapshots().map { it.toObject<Policy>() ?: Policy() }.quiet()
@@ -46,6 +47,9 @@ class DeviceRepository(
         }.quiet()
     fun commands(): Flow<List<Pair<String, Command>>> = commandsRef.orderBy("createdAt", Query.Direction.DESCENDING).limit(20)
         .snapshots().map { q -> q.documents.mapNotNull { d -> d.toObject<Command>()?.let { d.id to it } } }.quiet()
+
+    /** The screens inside [pkg], once the phone has listed them. */
+    fun screens(pkg: String): Flow<AppScreens?> = screensRef.document(pkg).snapshots().map { it.toObject<AppScreens>() }.quiet()
 
     /** A failed listener must never close the app; the screen just keeps its last values. */
     private fun <T> Flow<T>.quiet(): Flow<T> = catch { CrashLog.record(it) }
@@ -131,12 +135,17 @@ class DeviceRepository(
     suspend fun setAppFlag(list: String, pkg: String, on: Boolean) =
         mergePolicy(mapOf(list to if (on) FieldValue.arrayUnion(pkg) else FieldValue.arrayRemove(pkg)))
 
+    /** Blocks or unblocks one screen inside [pkg]. [rule] is a class name or [ScreenRules.SETTINGS]. */
+    suspend fun setScreenBlocked(pkg: String, rule: String, on: Boolean) =
+        mergePolicy(mapOf("blockedScreens" to mapOf(pkg to if (on) FieldValue.arrayUnion(rule) else FieldValue.arrayRemove(rule))))
+
     /** Drops everything Bouncer remembers about an app that isn't on the phone: its request and its allow/block state. */
     suspend fun forgetApp(pkg: String) {
         val batch = db.batch()
         batch.delete(requestsRef.document(pkg))
         batch.update(policyRef, com.google.firebase.firestore.FieldPath.of("apps", pkg), FieldValue.delete(),
-            com.google.firebase.firestore.FieldPath.of("appPermissions", pkg), FieldValue.delete())
+            com.google.firebase.firestore.FieldPath.of("appPermissions", pkg), FieldValue.delete(),
+            com.google.firebase.firestore.FieldPath.of("blockedScreens", pkg), FieldValue.delete())
         batch.commit().await()
     }
 

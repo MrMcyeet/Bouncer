@@ -60,6 +60,8 @@ object Controls {
     const val FAIL_DNS = "dns"
     const val FAIL_VPN = "vpn"
     const val FAIL_CHROME = "chrome"
+    /** Followed by a package name: that app's blocked screens. */
+    const val FAIL_SCREENS = "screens:"
 
     val all: List<Control> = listOf(
         // Network

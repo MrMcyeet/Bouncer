@@ -62,10 +62,11 @@ class ModelMappingTest {
     }
 
     @Test fun roundTrips() {
-        roundTrip(Policy(controls = mapOf("a" to true), apps = mapOf("b" to "blocked"), appPermissions = mapOf("a.b" to mapOf("CAMERA" to "grant")), uninstallBlocked = listOf("a.b"), noMobileData = listOf("c.d"), webLog = true, webNoiseHosts = listOf("x.com"), chrome = mapOf("AIModeSettings" to 1L, "ForceGoogleSafeSearch" to true, "URLBlocklist" to listOf("google.com/ai"), "HomepageLocation" to "x"), pinHash = "h", biometricUnlock = true, updatedAt = now))
+        roundTrip(Policy(controls = mapOf("a" to true), apps = mapOf("b" to "blocked"), appPermissions = mapOf("a.b" to mapOf("CAMERA" to "grant")), uninstallBlocked = listOf("a.b"), noMobileData = listOf("c.d"), blockedScreens = mapOf("a.b" to listOf("*settings", "a.b.XActivity")), webLog = true, webNoiseHosts = listOf("x.com"), chrome = mapOf("AIModeSettings" to 1L, "ForceGoogleSafeSearch" to true, "URLBlocklist" to listOf("google.com/ai"), "HomepageLocation" to "x"), pinHash = "h", biometricUnlock = true, updatedAt = now))
         roundTrip(DeviceDoc(name = "n", sdkInt = 3, capabilities = Capabilities(listOf("a"), true),
             status = DeviceStatus(lastSeen = now, appliedAt = now, isDeviceOwner = true, failures = mapOf("a" to "b"), batteryPercent = 5, pendingCount = 2, location = null, alarmOn = true, webLogOn = true, lastCrash = "trace")))
         roundTrip(Inventory(mapOf("a.b" to AppInfo("L", true, "1", 5L, true, true, true)), now))
+        roundTrip(io.github.mrmcyeet.bouncer.core.AppScreens(listOf(io.github.mrmcyeet.bouncer.core.AppScreen("a.b.C", "C", true)), listOf("a.b.C"), now))
         roundTrip(AppRequest("p", "l", "ask", "n", "allowed", now, "d", now))
         roundTrip(Command("lock", "a", "c", now, "done", "r"))
         roundTrip(Pairing("d", "c", "e", now))

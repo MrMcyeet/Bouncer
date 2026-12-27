@@ -120,7 +120,7 @@ fun OverviewTab(ui: DeviceUi, modifier: Modifier) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.WarningAmber, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(Controls.byKey[key]?.title ?: when (key) { Controls.FAIL_DNS -> "Forced DNS"; Controls.FAIL_VPN -> "Always-on VPN"; Controls.FAIL_CHROME -> "Chrome settings"; else -> if (key.startsWith("app:")) ui.inventory.apps[key.removePrefix("app:")]?.label?.ifBlank { null } ?: key.removePrefix("app:") else key }, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(Controls.byKey[key]?.title ?: when (key) { Controls.FAIL_DNS -> "Forced DNS"; Controls.FAIL_VPN -> "Always-on VPN"; Controls.FAIL_CHROME -> "Chrome settings"; else -> if (key.startsWith(Controls.FAIL_SCREENS)) "Blocked screens in " + key.removePrefix(Controls.FAIL_SCREENS).let { ui.inventory.apps[it]?.label?.ifBlank { null } ?: it } else if (key.startsWith("app:")) ui.inventory.apps[key.removePrefix("app:")]?.label?.ifBlank { null } ?: key.removePrefix("app:") else key }, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                             Text(if (key.startsWith("app:") && "pause" in why) "$why. In Apps, either allow it, or tap it and use Disable." else why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         }
                     }

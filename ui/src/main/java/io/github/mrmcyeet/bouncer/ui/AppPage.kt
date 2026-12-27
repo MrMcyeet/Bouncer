@@ -25,6 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -62,6 +66,8 @@ fun permissionName(code: String): String =
 /** Everything a parent can do with one app, on its own page. */
 @Composable
 internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Unit) {
+    var choosingScreen by rememberSaveable(r.pkg) { mutableStateOf(false) }
+    if (choosingScreen) { ScreensPage(ui, r, modifier) { choosingScreen = false }; return }
     BackHandler(onBack = onBack)
     val info = ui.inventory.apps[r.pkg]
     val disabled = r.state == AppState.DISABLED
@@ -180,6 +186,8 @@ internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Un
                 )
             }
         }
+
+        if (onPhone && !r.essential) blockedScreens(ui, r) { choosingScreen = true }
 
         if (!r.essential) {
             item { SectionTitle("Actions") }

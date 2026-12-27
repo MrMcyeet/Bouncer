@@ -47,6 +47,8 @@ data class Policy(
      * or a list of text). Policies Chrome wants as a dictionary are kept as JSON text. Missing = not set.
      */
     val chrome: Map<String, Any> = emptyMap(),
+    /** Package -> screens inside that app she can't open: class names, or [ScreenRules.SETTINGS]. */
+    val blockedScreens: Map<String, List<String>> = emptyMap(),
     /** Older switches from 0.6.2/0.6.3, folded into [chromeSettings]. */
     val chromeAiModeOff: Boolean = false,
     val chromeGeminiOff: Boolean = false,
@@ -95,6 +97,8 @@ data class DeviceDoc(
 data class Capabilities(
     val controls: List<String> = emptyList(),
     val canDisableStatusBar: Boolean = false,
+    /** The Bouncer version on the phone can block single screens inside apps. */
+    val blockScreens: Boolean = false,
 )
 
 data class DeviceStatus(
@@ -113,6 +117,8 @@ data class DeviceStatus(
     val alarmOn: Boolean = false,
     /** True when the web-activity log is switched on and able to read the browser. */
     val webLogOn: Boolean = false,
+    /** True while Bouncer's accessibility service is running, which blocked screens and addresses depend on. */
+    val watcherOn: Boolean = false,
     /** Last error that closed Bouncer on the phone, for troubleshooting. */
     val lastCrash: String = "",
 )
@@ -148,6 +154,23 @@ data class BrowsePage(
     val url: String = "",
     val title: String = "",
     val at: Timestamp? = null,
+)
+
+/** One screen (Android "activity") inside an app. */
+data class AppScreen(
+    val cls: String = "",
+    /** The app's own title for it, when it has one. */
+    val label: String = "",
+    /** The screen the app's icon opens. Blocking it would block the whole app. */
+    val main: Boolean = false,
+)
+
+/** devices/{id}/screens/{package}: written by the phone when a parent asks for an app's screens. */
+data class AppScreens(
+    val all: List<AppScreen> = emptyList(),
+    /** Class names of screens opened on the phone since the parent asked, newest first. */
+    val seen: List<String> = emptyList(),
+    val updatedAt: Timestamp? = null,
 )
 
 /** devices/{id}/inventory/apps */
@@ -186,6 +209,8 @@ object CommandType {
     const val ADD_WIFI = "add_wifi"
     /** arg = https link to an APK file, or "file:<id>:<parts>" for one a parent uploaded (see DeviceRepository.uploadFile). */
     const val INSTALL_APK = "install_apk"
+    /** arg = package. The phone lists that app's screens in devices/{id}/screens/{package}. */
+    const val LIST_SCREENS = "list_screens"
     const val REMOVE_MANAGEMENT = "remove_management"
 }
 

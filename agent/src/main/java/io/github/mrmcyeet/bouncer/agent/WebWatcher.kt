@@ -14,6 +14,9 @@ import android.widget.Toast
  * has the log switched on). It also pulls a tapped link out of an in-app "custom tab" and reopens it
  * in the normal browser, so links open in the real browser instead of a stripped-down window.
  *
+ * The same service closes the screens a parent has blocked inside apps ([ScreenGuard]). It only receives
+ * events from the browser and from apps with a blocked screen; see [updateScope].
+ *
  * A device owner can't switch an accessibility service on by itself, so this is enabled once by hand
  * during setup. Bouncer shows in the parent app whether the log is active.
  */
@@ -30,14 +33,20 @@ class WebWatcher : AccessibilityService() {
     private var lastBlockBack = 0L
     private var lastBlockToast = 0L
 
+    private val guard = ScreenGuard(this)
+
     override fun onServiceConnected() {
         Agent.init(applicationContext)
+        running = this
+        updateScope()
         Agent.onWebWatcherState(true)
     }
 
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
+        running = null
+        guard.stop()
         Agent.onWebWatcherState(false)
         return super.onUnbind(intent)
     }
@@ -45,6 +54,7 @@ class WebWatcher : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         val pkg = event.packageName?.toString() ?: return
+        if (runCatching { guard.handle(event, pkg) }.onFailure { Log.w(TAG, "guard", it) }.getOrDefault(false)) return
         if (pkg !in BROWSERS) return
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
         try {
@@ -168,9 +178,24 @@ class WebWatcher : AccessibilityService() {
         return host.takeIf { it.contains('.') }
     }
 
+    /** Asks Android for events from just the apps that matter right now. */
+    private fun updateScope() {
+        guard.reset()
+        val want = BROWSERS + Agent.guardedApps()
+        val info = serviceInfo ?: return
+        if (info.packageNames?.toSet() == want) return
+        info.packageNames = want.toTypedArray()
+        serviceInfo = info
+    }
+
     companion object {
+        @Volatile private var running: WebWatcher? = null
+
+        /** Call when the blocked screens (or the app being looked at) change. */
+        fun refresh() { running?.let { w -> runCatching { w.updateScope() }.onFailure { Log.w(TAG, "scope", it) } } }
+
         private const val TAG = "WebWatcher"
-        /** The one browser Bouncer reads (Chrome, by the parent's choice). Keep in step with packageNames in res/xml/web_watcher_config.xml. */
+        /** The one browser Bouncer reads (Chrome, by the parent's choice). Apps with blocked screens are added in updateScope. */
         val BROWSERS = setOf("com.android.chrome")
     }
 }

@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Bouncer</string>
-    <string name="web_watcher_desc">Lets Bouncer keep the web-activity log your parents can see. It reads the web address and page title in the browser.</string>
+    <string name="web_watcher_desc">Lets Bouncer keep the web-activity log your parents can see. It reads the web address and page title in the browser. It also closes screens inside apps that your parents have blocked.</string>
     <string name="web_log_label">Bouncer web-activity log</string>
 </resources>
