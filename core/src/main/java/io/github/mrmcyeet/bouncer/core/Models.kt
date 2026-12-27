@@ -55,9 +55,14 @@ data class Policy(
     val chromeAiModeOff: Boolean = false,
     val chromeGeminiOff: Boolean = false,
     val chromeBlockedUrls: List<String> = emptyList(),
+    /**
+     * After a wipe from the recovery menu, only a linked parent's Google account can set the phone up again
+     * (see [Hardening.resetAccounts]). Off = Android's default: the account that was on the phone, hers.
+     */
+    val resetProtection: Boolean = true,
     /** Uninstall an app automatically when its install request is denied. */
     val uninstallDenied: Boolean = true,
-    /** PBKDF2 hash and salt of the parent PIN for the on-phone control panel. */
+    /** Unused since 0.9.0, which removed the control panel on the phone itself. Kept so older setups still load. */
     val pinHash: String = "",
     val pinSalt: String = "",
     /** Allow fingerprint/face as well as the PIN on the phone itself. */
@@ -90,6 +95,8 @@ data class DeviceDoc(
     val managerUids: List<String> = emptyList(),
     /** uid -> email, for display. */
     val managerEmails: Map<String, String> = emptyMap(),
+    /** uid -> that parent's Google account number, recorded by Bouncer Manager when they signed in with Google. */
+    val managerGoogleIds: Map<String, String> = emptyMap(),
     val createdAt: Timestamp? = null,
     val capabilities: Capabilities = Capabilities(),
     val status: DeviceStatus = DeviceStatus(),
@@ -227,6 +234,8 @@ data class Command(
     /** "new", "running", "done", or "failed". */
     val state: String = "new",
     val result: String = "",
+    /** For an install the parent sent: the package that was installed, so their phone can mark it allowed. */
+    val pkg: String = "",
     /** 0-100 while a download is running on the phone, otherwise -1. */
     val progress: Int = -1,
 )

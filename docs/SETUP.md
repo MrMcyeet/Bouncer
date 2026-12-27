@@ -33,14 +33,12 @@ The free Spark plan is plenty: Bouncer uses Firestore and Authentication only.
 3. When it restarts on the **Welcome** screen, tap the same blank spot **6 times**. A QR scanner opens.
 4. Scan the code on your phone. Accept the prompts; Bouncer downloads and installs itself.
 5. Finish setup and **sign in to her Google account** (do this before locking "Add or remove accounts").
-6. Open **Bouncer → Parent controls** and choose a parent PIN (6+ digits). You can also set or change it
-   from Bouncer Manager → the phone → **More**.
 
 The phone appears in Bouncer Manager within a minute, already linked to your account.
 
 ## 4. More parents or phones
 
-- From any manager, or from her phone's control panel: **More → Add another parent or phone**. A code and QR
+- From any manager: **More → Add another parent or phone**. A code and QR
   code appear for 30 minutes.
 - On the other phone: Bouncer Manager → **+ → Link a managed phone** → scan or type the code.
 
@@ -62,7 +60,7 @@ The phone appears in Bouncer Manager within a minute, already linked to your acc
   AdGuard, Cloudflare for Families and CleanBrowsing, or any Private DNS host). **Always-on VPN** keeps a VPN
   or filter app such as AdGuard connected, optionally blocking all internet when it isn't. Both lock the
   matching settings automatically. Use one or the other unless you know the VPN app works with Private DNS.
-- **More**: PIN, fingerprint, parents, restart, update Bouncer, stop managing.
+- **More**: reset protection, parents, restart, update Bouncer, stop managing.
 
 ## Notifications without quick settings
 
@@ -74,8 +72,11 @@ or switch the mode back on.
 
 ## Things to know
 
-- **Fingerprint unlock** on her phone accepts any enrolled finger, including hers. Leave it off unless only
-  your finger is enrolled.
+- **Reset protection** (More → If the phone is wiped) is on by default. After a wipe from the recovery menu the
+  phone can only be set up by a parent who is linked to it and signed in to Bouncer Manager with Google. Switch
+  it off before you hand the phone on to someone else.
+- **Bouncer's Accessibility switch** on her phone powers blocked screens, blocked addresses inside a page and the
+  browsing log. If it is switched off, the apps those rules cover are paused until it is back on.
 - **In-app web views** (a browser built into another app) can't be blocked by any MDM. Paused browsers can't
   be opened from other apps, though.
 - **Emergency calls** always work; the phone app, Settings and the home screen can never be paused.

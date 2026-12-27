@@ -141,6 +141,19 @@ internal object ChromeCatalog {
     fun norm(v: Any?): Any? = if (v is Number) v.toLong() else v
 }
 
+/** Chrome's address lists: it reads this many entries of each, from the top, and skips the rest without saying so. */
+const val CHROME_LIST_LIMIT = 1000
+private val LIMITED_LISTS = setOf("URLBlocklist", "URLAllowlist", "IncognitoModeUrlBlocklist", "IncognitoModeUrlAllowlist")
+
+/** The warning for a list with [count] entries that is longer than Chrome reads, or null when it fits. */
+fun chromeListWarning(policy: String, count: Int): String? {
+    if (policy !in LIMITED_LISTS || count <= CHROME_LIST_LIMIT) return null
+    val over = count - CHROME_LIST_LIMIT
+    return "%,d entries. Chrome only uses the first %,d, so the last %s ignored.".format(
+        count, CHROME_LIST_LIMIT, if (over == 1) "one is" else "%,d are".format(over),
+    )
+}
+
 /** The value as a short line of text for a row. */
 private fun ChromePolicy.describe(v: Any?): String = when {
     v == null -> "Not set"
@@ -300,6 +313,9 @@ private fun PolicyRow(p: ChromePolicy, value: Any?, chromeMajor: Int?, shape: Sh
                     p.describe(value), maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 )
+                chromeListWarning(p.name, (value as? List<*>)?.size ?: 0)?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 if (tooOld) Text("Needs Chrome ${p.min} or newer", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -397,6 +413,10 @@ private fun PolicyDialog(ui: DeviceUi, p: ChromePolicy, current: Any?, chromeMaj
                             supportingText = { Text(if (!ok) (if (p.kind == "json") "This isn't valid JSON yet" else "Whole numbers only") else "Leave empty for not set") },
                             textStyle = if (p.kind == "json") MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace) else MaterialTheme.typography.bodyLarge,
                         )
+                        // Only a warning: a list this long can still be saved.
+                        if (p.kind == "list") chromeListWarning(p.name, lines.size)?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        }
                         if (p.name == "URLBlocklist" && AI_MODE_ADDRESSES.any { it !in lines }) TextButton(onClick = {
                             text = (lines + AI_MODE_ADDRESSES.filter { it !in lines }).joinToString("\n")
                         }) { Text("Add Google AI Mode addresses") }

@@ -17,7 +17,12 @@ import androidx.lifecycle.LifecycleService
 /** Keeps Bouncer running so changes from the parents apply within seconds. */
 class AgentService : LifecycleService() {
     private val packages = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = Agent.onPackagesChanged()
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_PACKAGE_ADDED && !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                intent.data?.schemeSpecificPart?.let { Agent.onPackageAdded(it) }
+            }
+            Agent.onPackagesChanged()
+        }
     }
 
     override fun onCreate() {

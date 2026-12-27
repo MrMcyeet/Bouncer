@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import io.github.mrmcyeet.bouncer.core.AppState
+import androidx.compose.runtime.LaunchedEffect
+import io.github.mrmcyeet.bouncer.core.CommandType
 import io.github.mrmcyeet.bouncer.core.DeviceDoc
 import io.github.mrmcyeet.bouncer.core.DeviceRepository
 import io.github.mrmcyeet.bouncer.core.Inventory
@@ -41,7 +43,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Who is using the control panel right now. */
-data class Me(val uid: String, val email: String)
+/** [googleId] is the signed-in parent's Google account number, when they signed in with Google. */
+data class Me(val uid: String, val email: String, val googleId: String = "")
 
 /** Everything a tab needs. */
 class DeviceUi(
@@ -123,6 +126,22 @@ fun DeviceScreen(repo: DeviceRepository, me: Me, local: Boolean, onBack: (() -> 
     DeviceScreenContent(repo, device, policy, inventory, requests, me, local, onBack)
 }
 
+/**
+ * Things a parent's phone does for the managed phone whenever it has it open, because the managed phone
+ * may not change these itself: record this parent's Google account for reset protection, and mark apps
+ * a parent installed from here as allowed.
+ */
+@Composable
+private fun ParentUpkeep(repo: DeviceRepository, d: DeviceDoc, p: Policy, inventory: Inventory, me: Me) {
+    if (me.uid !in d.managerUids) return
+    LaunchedEffect(me.googleId, d.managerGoogleIds[me.uid]) {
+        if (me.googleId.isNotEmpty() && d.managerGoogleIds[me.uid] != me.googleId) runCatching { repo.noteGoogleId(me.uid, me.googleId) }
+    }
+    val commands by remember(repo) { repo.commands() }.collectAsState(initial = emptyList())
+    val installed = commands.map { it.second }.filter { it.type == CommandType.INSTALL_APK && it.pkg.isNotBlank() && it.pkg !in p.apps && it.pkg in inventory.apps }.map { it.pkg }.distinct()
+    LaunchedEffect(installed) { for (pkg in installed) runCatching { repo.setAppState(pkg, AppState.ALLOWED) } }
+}
+
 /** The control panel with its data passed in, so it can also be rendered with sample data. */
 @Composable
 fun DeviceScreenContent(
@@ -170,6 +189,7 @@ fun DeviceScreenContent(
             return@Scaffold
         }
         val ui = DeviceUi(repo, d, p, inventory, requests, me, local, scope, snackbar)
+        ParentUpkeep(repo, d, p, inventory, me)
         val m = Modifier.padding(pad)
         when (Tab.entries[tab]) {
             Tab.OVERVIEW -> OverviewTab(ui, m)

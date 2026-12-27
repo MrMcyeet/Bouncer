@@ -5,11 +5,11 @@ A self-hosted Android parental-control MDM. Bouncer installs as the **device own
 
 | App | Runs on | What it does |
 | --- | --- | --- |
-| **Bouncer** (`agent`) | The child's phone | Enforces the rules. Has a PIN-protected control panel, and lets the child ask for apps. |
+| **Bouncer** (`agent`) | The child's phone | Enforces the rules, shows their status and lets the child ask for apps. It has no parent controls. |
 | **Bouncer Manager** (`manager`) | Parent phones | Controls every phone you manage. Several parents/phones can manage the same device. |
 
-Both apps show the same control panel (the `ui` module), so anything you can do on her phone you can do
-from yours. Changes sync through your own free Firebase project in a second or two.
+Everything is managed from Bouncer Manager. Changes sync through your own free Firebase project in a second
+or two, and her phone cannot change its own rules.
 
 ## What it controls
 

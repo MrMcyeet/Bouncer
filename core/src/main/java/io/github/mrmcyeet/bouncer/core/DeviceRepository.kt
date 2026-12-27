@@ -181,12 +181,11 @@ class DeviceRepository(
         mergePolicy(mapOf("chrome" to map, "chromeAiModeOff" to false, "chromeGeminiOff" to false, "chromeBlockedUrls" to emptyList<String>()))
     }
     suspend fun setUninstallDenied(value: Boolean) = mergePolicy(mapOf("uninstallDenied" to value))
-    suspend fun setBiometricUnlock(value: Boolean) = mergePolicy(mapOf("biometricUnlock" to value))
+    suspend fun setResetProtection(value: Boolean) = mergePolicy(mapOf("resetProtection" to value))
 
-    suspend fun setPin(pin: String) {
-        val (hash, salt) = Pin.hash(pin)
-        mergePolicy(mapOf("pinHash" to hash, "pinSalt" to salt))
-    }
+    /** Records the signed-in parent's Google account number, which reset protection needs. */
+    suspend fun noteGoogleId(uid: String, googleId: String) { deviceRef.update("managerGoogleIds.$uid", googleId).await() }
+
 
     suspend fun rename(name: String) { deviceRef.update("name", name.trim()).await() }
 
@@ -275,6 +274,7 @@ class DeviceRepository(
         deviceRef.update(mapOf(
             "managerUids" to FieldValue.arrayRemove(uid),
             "managerEmails.$uid" to FieldValue.delete(),
+            "managerGoogleIds.$uid" to FieldValue.delete(),
         )).await()
     }
 

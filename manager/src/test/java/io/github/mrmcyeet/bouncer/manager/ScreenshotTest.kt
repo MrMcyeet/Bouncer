@@ -6,7 +6,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -30,6 +36,7 @@ import io.github.mrmcyeet.bouncer.core.Policy
 import io.github.mrmcyeet.bouncer.ui.BouncerTheme
 import io.github.mrmcyeet.bouncer.ui.DeviceScreenContent
 import io.github.mrmcyeet.bouncer.ui.Me
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -103,7 +110,7 @@ class ScreenshotTest {
         rule.onRoot().captureRoboImage("$out/$name.png")
     }
 
-    private fun deviceTab(name: String, tab: Int, local: Boolean = false, before: () -> Unit = {}) {
+    private fun deviceTab(name: String, tab: Int, local: Boolean = false, policy: Policy = this.policy, before: () -> Unit = {}) {
         val repo = DeviceRepository("phone1", { "parent1" })
         rule.setContent {
             BouncerTheme { Surface(Modifier.fillMaxSize()) { DeviceScreenContent(repo, device, policy, inventory, requests, me, local, onBack = {}, initialTab = tab) } }
@@ -200,6 +207,37 @@ class ScreenshotTest {
     @Test fun webChromeMore() = deviceTab("22-web-chrome-common", 3) { scrollTo("YouTube Restricted Mode") }
     @Test fun webChromeChoice() = deviceTab("23-web-chrome-choice", 3) { scrollTo("Incognito mode"); rule.onNodeWithText("Incognito mode").performClick() }
 
+    private fun withBlocked(n: Int) = policy.copy(chrome = policy.chrome + ("URLBlocklist" to List(n) { "site$it.example" }))
+    @Test fun longBlocklistWarns() = deviceTab("32-web-list-too-long", 3, policy = withBlocked(1240)) {
+        scrollTo("Common for parents")
+        rule.onAllNodesWithText("the last 240 are ignored", substring = true).onFirst().assertExists()
+    }
+    @Test fun fullBlocklistDoesNotWarn() = deviceTab("web-list-at-limit", 3, policy = withBlocked(1000)) {
+        scrollTo("Common for parents")
+        rule.onAllNodesWithText("ignored", substring = true).assertCountEquals(0)
+    }
+    @Test fun longBlocklistWarnsWhileEditing() {
+        rule.setContent { BouncerTheme { Surface(Modifier.fillMaxSize()) {
+            DeviceScreenContent(DeviceRepository("phone1", { "parent1" }), device, withBlocked(1240), inventory, requests, me, false, onBack = {}, initialTab = 3)
+        } } }
+        scrollTo("Blocked addresses")
+        // The text field's blinking cursor never lets the clock go idle, so step it by hand.
+        rule.mainClock.autoAdvance = false
+        rule.onAllNodesWithText("Blocked addresses").onFirst().performClick()
+        repeat(5) { rule.mainClock.advanceTimeBy(500); org.robolectric.shadows.ShadowLooper.idleMainLooper(200, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        rule.onNode(hasText("the last 240 are ignored", substring = true) and hasAnyAncestor(isDialog())).assertExists()
+        com.github.takahirom.roborazzi.captureScreenRoboImage("$out/33-web-list-too-long-editing.png")
+    }
+    @Test fun warningCountsTheEntriesChromeSkips() {
+        fun w(name: String, n: Int) = io.github.mrmcyeet.bouncer.ui.chromeListWarning(name, n)
+        for (name in listOf("URLBlocklist", "URLAllowlist")) {
+            assertEquals(null, w(name, 1000))
+            assertEquals("1,001 entries. Chrome only uses the first 1,000, so the last one is ignored.", w(name, 1001))
+            assertEquals("3,000 entries. Chrome only uses the first 1,000, so the last 2,000 are ignored.", w(name, 3000))
+        }
+        assertEquals(null, w("PopupsBlockedForUrls", 3000))
+    }
+
     @Test fun installProgress() {
         rule.mainClock.autoAdvance = false // the progress bar's wave never stops moving
         rule.setContent {
@@ -237,7 +275,6 @@ class ScreenshotTest {
     @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
     @Test fun more() = deviceTab("7-more", 4)
     @Test fun copyRowOnlyInManager() = deviceTab("26-more-copy-setup", 4) { rule.onNodeWithText("Copy setup to another phone").assertExists() }
-    @Test fun noCopyRowOnHerPhone() = deviceTab("more-on-her-phone", 4, local = true) { rule.onNodeWithText("Copy setup to another phone").assertDoesNotExist() }
 
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test fun copySetup() {
@@ -268,7 +305,6 @@ class ScreenshotTest {
         rule.onNodeWithText("Copied to Family tablet").assertExists()
         snap("30-copy-done")
     }
-    @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)
 
     @Test fun catalogIsConsistent() {
         check(Controls.all.map { it.key }.toSet().size == Controls.all.size) { "duplicate control keys" }

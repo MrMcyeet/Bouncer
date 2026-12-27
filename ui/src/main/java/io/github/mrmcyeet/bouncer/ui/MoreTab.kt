@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.mrmcyeet.bouncer.core.Codes
 import io.github.mrmcyeet.bouncer.core.CommandType
+import io.github.mrmcyeet.bouncer.core.Controls
+import io.github.mrmcyeet.bouncer.core.Hardening
 import kotlinx.coroutines.launch
 
 const val DEFAULT_AGENT_URL = "https://raw.githubusercontent.com/MrMcyeet/Bouncer/dist/bouncer-agent.apk"
@@ -88,19 +90,26 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
             )
         }
 
-        SectionTitle("Parent controls on her phone")
+        SectionTitle("If the phone is wiped")
         Group {
+            val covered = Hardening.resetAccounts(ui.policy.copy(resetProtection = true), ui.device).size
+            val parents = ui.device.managerUids.size
             ListItem(
-                headlineContent = { Text(if (ui.policy.pinHash.isEmpty()) "Set a parent PIN" else "Change parent PIN") },
-                supportingContent = { Text("Needed to open Bouncer's controls on her phone. Use 6 or more digits.") },
-                leadingContent = { Icon(Icons.Rounded.Password, null) },
-                modifier = Modifier.clickableItem { dialog = "pin" }, colors = clear,
-            )
-            ListItem(
-                headlineContent = { Text("Also allow fingerprint") },
-                supportingContent = { Text("Only turn this on if no one else's fingerprint is saved on her phone. Android can't tell whose finger it is.") },
-                leadingContent = { Icon(Icons.Rounded.Fingerprint, null) },
-                trailingContent = { Switch(ui.policy.biometricUnlock, { v -> ui.act { ui.repo.setBiometricUnlock(v) } }) }, colors = clear,
+                headlineContent = { Text("Only a parent can set it up again") },
+                supportingContent = {
+                    Text(
+                        "A wipe from the phone's recovery menu removes Bouncer, and no setting can prevent it. With this on, the wiped phone can't be set up until a parent signs in on it with their Google account, so wiping it gets her nowhere. " +
+                            when {
+                                covered == 0 -> "Not active yet: no parent here has signed in to Bouncer Manager with Google."
+                                covered < parents -> "$covered of $parents parents can unlock it. The others need to open this phone in Bouncer Manager while signed in with Google."
+                                covered == 1 -> "Your Google account can unlock it."
+                                else -> "All $covered parents' Google accounts can unlock it."
+                            } + (ui.device.status.failures[Controls.FAIL_RESET]?.let { "\n$it" } ?: ""),
+                    )
+                },
+                leadingContent = { Icon(Icons.Rounded.RestartAlt, null) },
+                trailingContent = { Switch(ui.policy.resetProtection, { v -> ui.act { ui.repo.setResetProtection(v) } }) },
+                colors = clear,
             )
         }
 
@@ -169,7 +178,6 @@ fun MoreTab(ui: DeviceUi, modifier: Modifier) {
     when (dialog) {
         "rename" -> TextDialog("Rename phone", "Name", ui.device.name, onDismiss = { dialog = null }) { ui.act("Renamed") { ui.repo.rename(it) } }
         "copy" -> CopySetupDialog(ui, onDismiss = { dialog = null })
-        "pin" -> PinDialog(onDismiss = { dialog = null }) { ui.act("PIN updated") { ui.repo.setPin(it) } }
         "invite" -> InviteDialog(ui, onDismiss = { dialog = null })
         "wifi" -> WifiDialog(ui, onDismiss = { dialog = null })
         "reboot" -> ConfirmDialog("Restart her phone?", "It will restart right away.", "Restart", onDismiss = { dialog = null }) {
@@ -217,27 +225,6 @@ fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () ->
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(body) },
         confirmButton = { Button(onClick = { onConfirm(); onDismiss() }) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var a by remember { mutableStateOf("") }
-    var b by remember { mutableStateOf("") }
-    val ok = a.length >= 4 && a == b
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Parent PIN") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val opts = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
-                OutlinedTextField(a, { a = it.filter(Char::isDigit) }, label = { Text("New PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = opts)
-                OutlinedTextField(b, { b = it.filter(Char::isDigit) }, label = { Text("Repeat PIN") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = opts)
-                if (a.isNotEmpty() && a.length < 6) Text("Tip: 6+ digits is much harder to guess.", style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = { Button(onClick = { onSave(a); onDismiss() }, enabled = ok) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -86,6 +86,5 @@ kotlin {
 
 dependencies {
     implementation(project(":ui"))
-    implementation(libs.biometric)
     implementation(libs.lifecycle.service)
 }
