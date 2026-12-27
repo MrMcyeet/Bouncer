@@ -237,10 +237,11 @@ class Enforcer(private val ctx: Context) {
         val launchable = scanner.launchable()
         // The always-on VPN app has to be able to run, whatever the app list says.
         val vpn = policy.vpnPackage
-        // [guardPaused] apps are allowed, but their rules can't be enforced right now, so they wait too.
-        fun mayRun(pkg: String) = pkg in essential || pkg == vpn || (policy.apps[pkg] == AppState.ALLOWED && pkg !in guardPaused)
-        val blocked = launchable.filter { !mayRun(it) }
-        val allowed = launchable.filter { mayRun(it) }
+        // A removed app that came back stays shut while it waits to be removed again. [guardPaused] apps are
+        // allowed, but their rules can't be enforced right now, so they wait too.
+        fun mayOpen(pkg: String) = policy.apps[pkg] == AppState.ALLOWED && policy.keepRemoved[pkg] != true && pkg !in guardPaused
+        val blocked = launchable.filter { it !in essential && it != vpn && !mayOpen(it) }
+        val allowed = launchable.filter { it in essential || it == vpn || mayOpen(it) }
         try {
             val toSuspend = blocked.filter { !isSuspended(it) }
             if (toSuspend.isNotEmpty()) {

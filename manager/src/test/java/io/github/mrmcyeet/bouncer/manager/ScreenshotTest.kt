@@ -125,6 +125,14 @@ class ScreenshotTest {
     @Test fun disableBuiltIn() = deviceTab("14-disable-built-in-app", 1) {
         rule.onNodeWithText("Phone Maker Extras").performClick()
     }
+    @Test fun keptRemoved() = shot("31-keep-it-removed") {
+        val gone = inventory.copy(apps = inventory.apps + ("com.sample.store" to AppInfo("Phone Maker Store", system = true, removed = true)))
+        DeviceScreenContent(DeviceRepository("phone1", { "parent1" }), device.copy(capabilities = device.capabilities.copy(keepRemoved = true)), policy.copy(keepRemoved = mapOf("com.sample.store" to true)), gone, requests, me, false, onBack = {}, initialTab = 1)
+    }.also {
+        scrollToKey("Phone Maker Store"); rule.onNodeWithText("Phone Maker Store").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Keep it removed").assertExists()
+        rule.onRoot().captureRoboImage("$out/31-keep-it-removed.png")
+    }
     private fun scrollToKey(text: String) = rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction())
         .performScrollToNode(androidx.compose.ui.test.hasText(text))
     @Test fun blockedScreens() = deviceTab("24-blocked-screens", 1) {
@@ -228,6 +236,38 @@ class ScreenshotTest {
     }
     @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
     @Test fun more() = deviceTab("7-more", 4)
+    @Test fun copyRowOnlyInManager() = deviceTab("26-more-copy-setup", 4) { rule.onNodeWithText("Copy setup to another phone").assertExists() }
+    @Test fun noCopyRowOnHerPhone() = deviceTab("more-on-her-phone", 4, local = true) { rule.onNodeWithText("Copy setup to another phone").assertDoesNotExist() }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test fun copySetup() {
+        val tablet = device.copy(id = "phone2", name = "Family tablet", model = "SM-X210")
+        val plan = io.github.mrmcyeet.bouncer.core.CopyPlan(
+            addParents = mapOf("parent2" to "other.parent@example.com"),
+            remove = listOf(io.github.mrmcyeet.bouncer.core.CopyApp("com.sample.oem", "Phone Maker Extras")),
+            missing = listOf(io.github.mrmcyeet.bouncer.core.CopyApp("com.sample.homework", "Homework Helper")),
+        )
+        var ran: String? = null
+        rule.setContent { BouncerTheme { Surface(Modifier.fillMaxSize()) {
+            io.github.mrmcyeet.bouncer.ui.CopySetupContent(device, listOf(tablet), {}, preview = { plan }, run = { phone, p, report ->
+                check(p == plan); ran = phone.id
+                report(io.github.mrmcyeet.bouncer.ui.CopyProgress("The phone has applied everything.", done = true))
+            })
+        } } }
+        fun snap(name: String) { rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("$out/$name.png") }
+        snap("27-copy-pick-phone")
+        rule.onNodeWithText("Family tablet").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Are you sure?").assertExists()
+        snap("28-copy-are-you-sure")
+        rule.onNodeWithText("Yes, continue").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Are you really sure?").assertExists()
+        snap("29-copy-really-sure")
+        check(ran == null) { "copied before the second yes" }
+        rule.onNodeWithText("Replace it").performClick(); rule.waitForIdle()
+        check(ran == "phone2")
+        rule.onNodeWithText("Copied to Family tablet").assertExists()
+        snap("30-copy-done")
+    }
     @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)
 
     @Test fun catalogIsConsistent() {

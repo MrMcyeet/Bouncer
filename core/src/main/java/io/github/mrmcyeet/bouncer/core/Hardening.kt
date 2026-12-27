@@ -42,7 +42,10 @@ object Hardening {
 
     /** Apps to pause because the accessibility service they depend on has been switched off. */
     fun pausedForWatcher(p: Policy, watcherOn: Boolean): Set<String> =
-        if (!watcherOn && p.controls[Controls.GUARD_FAILSAFE] == true) appsNeedingWatcher(p) else emptySet()
+        if (!watcherOn && failsafeOn(p)) appsNeedingWatcher(p) else emptySet()
+
+    /** The fail-safe is on unless a parent switched it off. */
+    fun failsafeOn(p: Policy): Boolean = p.controls[Controls.GUARD_FAILSAFE] != false
 
     /** Bouncer's own accessibility page in Settings is closed while anything depends on the service. */
     fun guardsOwnSwitch(p: Policy): Boolean = appsNeedingWatcher(p).isNotEmpty()
@@ -54,27 +57,11 @@ object Hardening {
     fun protectedFromUserControl(p: Policy): List<String> = listOfNotNull(p.vpnPackage.takeIf { it.isNotBlank() })
 
     /**
-     * The first parent PIN may be chosen on the phone itself only during setup, before any parent's phone is
-     * linked. After that it has to come from a parent's phone, or she could pick the PIN herself.
+     * The Google accounts that may set the phone up again after a wipe from the recovery menu: every linked
+     * parent who has signed in to Bouncer Manager with Google. Empty (Android's default, the account that was
+     * on the phone) when the parents switched this off or none of them has a Google account recorded yet.
      */
-    fun canSetFirstPinOnPhone(p: Policy, managerCount: Int): Boolean = p.pinHash.isEmpty() && managerCount == 0
-}
-
-/** Wrong-PIN lockout that can't be shortened by restarting the phone or moving its clock. */
-object PinLockout {
-    const val FREE_TRIES = 4
-
-    /** How long to wait after the [fails]th wrong PIN in a row: nothing at first, then 30 s doubling up to 64 min. */
-    fun waitMs(fails: Int): Long = if (fails <= FREE_TRIES) 0L else 30_000L shl (fails - FREE_TRIES - 1).coerceAtMost(7)
-
-    /**
-     * Milliseconds still to wait. [failedAt] is the clock time of the last wrong PIN. A clock that now reads
-     * earlier than that was moved back, so the wait starts over instead of ending.
-     */
-    fun remainingMs(fails: Int, failedAt: Long, now: Long): Long {
-        val wait = waitMs(fails)
-        if (wait == 0L) return 0L
-        if (now < failedAt) return wait
-        return (failedAt + wait - now).coerceAtLeast(0L)
-    }
+    fun resetAccounts(p: Policy, d: DeviceDoc): List<String> =
+        if (!p.resetProtection) emptyList()
+        else d.managerUids.mapNotNull { d.managerGoogleIds[it]?.trim()?.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) } }.distinct().sorted()
 }
