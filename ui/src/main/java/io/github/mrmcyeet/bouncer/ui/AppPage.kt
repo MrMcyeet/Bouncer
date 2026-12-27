@@ -98,6 +98,7 @@ internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Un
                     !r.installed && disabled -> "This app is marked hidden but is no longer on the phone."
                     !r.installed -> "Not installed on the phone. If it's allowed, she can install it from the Play Store."
                     r.essential -> "The phone needs this app, so it's always allowed and can't be paused, hidden or removed."
+                    onPhone && !disabled && ui.policy.keepRemoved[r.pkg] == true -> "You removed this built-in app and it came back, so Bouncer is removing it again. She can't open it meanwhile. Allow it to keep it."
                     disabled -> "Hidden: it has no icon, can't be opened and doesn't run. Its data is kept."
                     r.state == AppState.PENDING -> "Waiting for your approval. She can't open it until you allow it."
                     r.state == AppState.ALLOWED -> "Allowed: she can open and use this app."
@@ -187,6 +188,18 @@ internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Un
             }
         }
 
+        if (r.removed && ui.device.capabilities.keepRemoved) {
+            item { SectionTitle("Settings for this app") }
+            item {
+                ListItem(
+                    headlineContent = { Text("Keep it removed") },
+                    supportingContent = { Text("If a system update or an app store puts this app back, Bouncer removes it and its data again. Restoring or allowing the app ends this.") },
+                    // The phone turns this on by itself for every app that's removed.
+                    trailingContent = { Switch(ui.policy.keepRemoved[r.pkg] ?: true, { v -> ui.act { ui.repo.setKeepRemoved(r.pkg, v) } }) },
+                )
+            }
+        }
+
         if (onPhone && !r.essential) blockedScreens(ui, r) { choosingScreen = true }
 
         if (!r.essential) {
@@ -228,7 +241,7 @@ internal fun AppPage(ui: DeviceUi, r: Item, modifier: Modifier, onBack: () -> Un
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) { Text("Remove for this user") }
-                        hint("What debloat tools do: a built-in app can't be truly uninstalled, so this removes it and its data for the phone's user while the factory copy stays in the system. If the app had updates, Android may only remove those the first time. Android may refuse for some apps. Restore it from this page later.")
+                        hint("What debloat tools do: a built-in app can't be truly uninstalled, so this removes it and its data for the phone's user while the factory copy stays in the system. If the app had updates, Android may only remove those the first time. Android may refuse for some apps. If a system update brings it back, Bouncer removes it again. Restore it from this page later.")
                     }
                     if (onPhone && r.system) hint("Android's own Disable button isn't something a device manager can press remotely. To use it by hand, allow “Disable, force stop, clear data” under Settings → Apps, then use the phone's Settings app.")
                     if (!r.installed && !r.removed && !disabled) {

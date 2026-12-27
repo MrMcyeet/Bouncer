@@ -28,6 +28,7 @@ from yours. Changes sync through your own free Firebase project in a second or t
 - **Dynamic UI.** The phone reports which controls it supports (by Android version), and both apps
   only show those.
 - **Remote actions:** lock, restart, sync, update Bouncer, stop managing.
+- **Removed apps stay removed.** Built-in apps you remove are removed again if a system update brings them back.
 - **Copy a setup.** Copy everything configured on one phone, except its name, to another phone you manage
   (*More → Copy setup to another phone*, in Bouncer Manager).
 

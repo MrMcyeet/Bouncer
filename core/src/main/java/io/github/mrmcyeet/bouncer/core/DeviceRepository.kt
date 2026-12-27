@@ -113,13 +113,30 @@ class DeviceRepository(
 
     suspend fun setAppState(pkg: String, state: String) {
         val batch = db.batch()
-        batch.set(policyRef, mapOf("apps" to mapOf(pkg to state)) + meta(), SetOptions.merge())
+        batch.set(policyRef, mapOf("apps" to mapOf(pkg to state)) + mayComeBack(mapOf(pkg to state)) + meta(), SetOptions.merge())
         if (state != AppState.PENDING) {
             batch.set(requestsRef.document(pkg), mapOf(
                 "status" to state, "decidedBy" to actor(), "decidedAt" to FieldValue.serverTimestamp(),
             ), SetOptions.merge())
         }
         batch.commit().await()
+    }
+
+    /** Allowing an app also means it may be on the phone, even if it was removed before. */
+    private fun mayComeBack(states: Map<String, String>): Map<String, Any> =
+        states.filterValues { it == AppState.ALLOWED }.keys.takeIf { it.isNotEmpty() }
+            ?.let { pkgs -> mapOf("keepRemoved" to pkgs.associateWith { false }) }.orEmpty()
+
+    /** Whether built-in app [pkg] is removed again when a system update brings it back. */
+    suspend fun setKeepRemoved(pkg: String, on: Boolean) = mergePolicy(mapOf("keepRemoved" to mapOf(pkg to on)))
+
+    /**
+     * The phone's own notes on removed apps; null drops an entry. Doesn't wait for the server, so it can't
+     * hold anything up while the phone is offline.
+     */
+    fun noteKeepRemoved(entries: Map<String, Boolean?>) {
+        if (entries.isEmpty()) return
+        policyRef.set(mapOf("keepRemoved" to entries.mapValues { it.value ?: FieldValue.delete() }) + meta(), SetOptions.merge())
     }
 
     /** Fixes one permission of one app to [state] ([PermState]), or hands it back to her when null. */
@@ -145,11 +162,12 @@ class DeviceRepository(
         batch.delete(requestsRef.document(pkg))
         batch.update(policyRef, com.google.firebase.firestore.FieldPath.of("apps", pkg), FieldValue.delete(),
             com.google.firebase.firestore.FieldPath.of("appPermissions", pkg), FieldValue.delete(),
-            com.google.firebase.firestore.FieldPath.of("blockedScreens", pkg), FieldValue.delete())
+            com.google.firebase.firestore.FieldPath.of("blockedScreens", pkg), FieldValue.delete(),
+            com.google.firebase.firestore.FieldPath.of("keepRemoved", pkg), FieldValue.delete())
         batch.commit().await()
     }
 
-    suspend fun setAppStates(states: Map<String, String>) = mergePolicy(mapOf("apps" to states))
+    suspend fun setAppStates(states: Map<String, String>) = mergePolicy(mapOf("apps" to states) + mayComeBack(states))
 
     suspend fun setDns(host: String) = mergePolicy(mapOf("dnsHost" to host.trim().lowercase()))
     suspend fun setVpn(pkg: String, lockdown: Boolean) = mergePolicy(mapOf("vpnPackage" to pkg, "vpnLockdown" to lockdown))

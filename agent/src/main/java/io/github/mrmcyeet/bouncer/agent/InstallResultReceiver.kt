@@ -15,6 +15,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         val install = intent.action == "install"
         Log.i("InstallResult", "${intent.action} ${intent.getStringExtra("pkg")}: $status $msg")
         Agent.init(context)
+        if (!install) intent.getStringExtra("pkg")?.let { Updater.uninstallEnded(it, if (status == PackageInstaller.STATUS_SUCCESS) null else msg ?: "error $status") }
         if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) Agent.afterPackageWork()
         val commandId = intent.getStringExtra("commandId") ?: return
         when (status) {

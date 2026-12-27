@@ -201,8 +201,10 @@ class Enforcer(private val ctx: Context) {
         val launchable = scanner.launchable()
         // The always-on VPN app has to be able to run, whatever the app list says.
         val vpn = policy.vpnPackage
-        val blocked = launchable.filter { it !in essential && it != vpn && policy.apps[it] != AppState.ALLOWED }
-        val allowed = launchable.filter { it in essential || it == vpn || policy.apps[it] == AppState.ALLOWED }
+        // A removed app that came back stays shut while it waits to be removed again.
+        fun mayOpen(pkg: String) = policy.apps[pkg] == AppState.ALLOWED && policy.keepRemoved[pkg] != true
+        val blocked = launchable.filter { it !in essential && it != vpn && !mayOpen(it) }
+        val allowed = launchable.filter { it in essential || it == vpn || mayOpen(it) }
         try {
             val toSuspend = blocked.filter { !isSuspended(it) }
             if (toSuspend.isNotEmpty()) {
@@ -249,6 +251,13 @@ class Enforcer(private val ctx: Context) {
             dpm.clearPackagePersistentPreferredActivities(admin, ctx.packageName)
             dpm.setLockTaskPackages(admin, emptyArray()) // ends lock task for everyone
             pm.setComponentEnabledSetting(home, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+        }
+    }
+
+    /** Puts back the locks [liftUninstallLocks] took off, without waiting for a full apply. */
+    fun restoreUninstallLocks(policy: Policy) {
+        for (key in listOf("no_uninstall_apps", "no_control_apps")) {
+            if (policy.controls[key] == true) runCatching { dpm.addUserRestriction(admin, key) }
         }
     }
 

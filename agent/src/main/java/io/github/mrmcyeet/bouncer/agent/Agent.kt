@@ -21,6 +21,7 @@ import io.github.mrmcyeet.bouncer.core.CrashLog
 import kotlinx.coroutines.CoroutineExceptionHandler
 import io.github.mrmcyeet.bouncer.core.DeviceDoc
 import io.github.mrmcyeet.bouncer.core.DeviceRepository
+import io.github.mrmcyeet.bouncer.core.KeptRemoved
 import io.github.mrmcyeet.bouncer.core.Pairing
 import io.github.mrmcyeet.bouncer.core.Paths
 import io.github.mrmcyeet.bouncer.core.Policy
@@ -39,6 +40,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The brain of the phone side: signs in, registers the phone, listens for policy changes and
@@ -47,6 +49,7 @@ import java.security.MessageDigest
 @SuppressLint("StaticFieldLeak")
 object Agent {
     private const val TAG = "Agent"
+    private const val REMOVE_RETRY_MS = 60 * 60_000L
     private const val SCREEN_BROWSE_MS = 10 * 60_000L
     private lateinit var ctx: Context
     // Background work must never close the app: note the error and carry on.
@@ -198,6 +201,7 @@ object Agent {
         "controls" to enforcer.supported(),
         "canDisableStatusBar" to enforcer.canDisableStatusBar(),
         "blockScreens" to true,
+        "keepRemoved" to true,
     )
 
     private suspend fun ensureDeviceDoc(uid: String, repo: DeviceRepository) {
@@ -273,7 +277,8 @@ object Agent {
     /** Re-applies the whole policy. Safe to call often. */
     suspend fun applyNow(repo: DeviceRepository) = applyMutex.withLock {
         val p = _policy.value ?: return@withLock
-        val failures = enforcer.apply(p) + screenFailures(p)
+        noteRemovedApps(repo, p)
+        val failures = enforcer.apply(p) + screenFailures(p) + removeCameBack(p)
         requestNewApps(repo, p)
         refreshInventory(repo) // permission states may have changed; uploads only when something did
         runCatching {
@@ -296,7 +301,7 @@ object Agent {
         val requested = prefs.getStringSet("requested", emptySet())!!.toMutableSet()
         var changed = false
         for (pkg in scanner.launchable()) {
-            if (pkg in essential || pkg in p.apps || pkg in requested) continue
+            if (pkg in essential || pkg in p.apps || pkg in requested || p.keepRemoved[pkg] == true) continue
             val label = scanner.info(pkg, false)?.label ?: pkg
             runCatching { repo.requestApp(pkg, label, "install") }.onSuccess { requested += pkg; changed = true }
         }
@@ -304,6 +309,52 @@ object Agent {
             prefs.edit().putStringSet("requested", requested).apply()
             refreshInventory(repo)
         }
+    }
+
+    /** Built-in apps the parents know about, including ones removed from the phone. */
+    private fun knownApps(p: Policy): Set<String> = p.apps.keys + prefs.getStringSet("removed", emptySet())!!
+
+    private fun noteRemovedApps(repo: DeviceRepository, p: Policy) {
+        if (enforcer.isOwner) repo.noteKeepRemoved(KeptRemoved.changes(p.keepRemoved, knownApps(p), scanner::presence))
+    }
+
+    private var removeJob: Job? = null
+    /** Package -> when removing it again last failed, and why. */
+    private val removeFailures = ConcurrentHashMap<String, Pair<Long, String>>()
+
+    /**
+     * Starts removing apps that a system update brought back. Returns the ones Android refused to remove,
+     * for the parents to see; those stay paused and are tried again every hour.
+     */
+    private fun removeCameBack(p: Policy): Map<String, String> {
+        if (!enforcer.isOwner) return emptyMap()
+        val back = KeptRemoved.cameBack(p, scanner.essential(), scanner::presence)
+        removeFailures.keys.retainAll(back.toSet())
+        // Its own job: Android announces each removal, which cancels and restarts the work in packageJob.
+        if (back.any { dueForRemoval(it) } && removeJob?.isActive != true) removeJob = scope.launch { removeAgain() }
+        return removeFailures.entries.associate { (pkg, f) ->
+            Controls.FAIL_REMOVE + pkg to "You removed this built-in app and it came back, but Android wouldn't remove it again (${f.second}). It's paused for now. In Apps, tap it and use Hide instead."
+        }
+    }
+
+    private fun dueForRemoval(pkg: String): Boolean = (removeFailures[pkg]?.first ?: 0L).let { System.currentTimeMillis() - it !in 0 until REMOVE_RETRY_MS }
+
+    private suspend fun removeAgain() {
+        applyMutex.withLock {
+            // Read again under the lock: a parent may have restored one meanwhile.
+            val due = _policy.value?.let { KeptRemoved.cameBack(it, scanner.essential(), scanner::presence) }.orEmpty().filter { dueForRemoval(it) }
+            try {
+                for (pkg in due) {
+                    if (_policy.value?.keepRemoved?.get(pkg) != true) continue
+                    enforcer.liftUninstallLocks(pkg)
+                    val problem = runCatching { Updater.uninstallAndWait(ctx, pkg, builtIn = true) }.getOrElse { it.message ?: it.javaClass.simpleName }
+                    // Android can also report success after only taking off the app's updates.
+                    if (scanner.presence(pkg) == KeptRemoved.Presence.INSTALLED) removeFailures[pkg] = System.currentTimeMillis() to (problem ?: "it only removed the app's updates")
+                    Log.i(TAG, "removed $pkg again: ${problem ?: "ok"}")
+                }
+            } finally { _policy.value?.let { enforcer.restoreUninstallLocks(it) } }
+        }
+        onPackagesChanged()
     }
 
     private suspend fun uninstallDenied(reqs: List<AppRequest>) {
@@ -332,7 +383,7 @@ object Agent {
         // Disabled apps no longer show up as openable, but the parents still need to see them to switch them back on.
         val disabled = _policy.value?.apps?.filterValues { it == AppState.DISABLED }?.keys.orEmpty()
         // Removed built-in apps the parents know about stay listed too, so they can be restored.
-        val removed = (_policy.value?.apps?.keys.orEmpty() + prefs.getStringSet("removed", emptySet())!!).filter { scanner.isRemovedSystem(it) }
+        val removed = (knownApps(_policy.value ?: Policy()) + _policy.value?.keepRemoved?.keys.orEmpty()).filter { scanner.isRemovedSystem(it) }
         val apps: Map<String, AppInfo> = (scanner.launchable() + disabled + removed).mapNotNull { pkg -> scanner.info(pkg, pkg in essential)?.let { pkg to it } }.toMap()
         val hash = MessageDigest.getInstance("SHA-256").digest(apps.toSortedMap().toString().toByteArray()).joinToString("") { "%02x".format(it) }
         if (hash != prefs.getString("inventoryHash", null)) {
@@ -389,18 +440,24 @@ object Agent {
                     val pkg = c.arg
                     when {
                         pkg == ctx.packageName -> finish(repo, id, false, "Bouncer can't uninstall itself. Use Stop managing this phone.")
-                        !scanner.isInstalled(pkg) -> { prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply(); refreshInventory(repo); finish(repo, id, true, "Already not installed") }
+                        !scanner.isInstalled(pkg) -> { prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply(); repo.noteKeepRemoved(mapOf(pkg to true)); refreshInventory(repo); finish(repo, id, true, "Already not installed") }
                         pkg in scanner.essential() -> finish(repo, id, false, "The phone needs this app, so Bouncer won't remove it.")
                         else -> {
                             val label = scanner.info(pkg, false)?.label ?: pkg
                             // Remembered so a removed built-in app stays listed and can be restored.
                             if (scanner.isSystem(pkg)) prefs.edit().putStringSet("removed", prefs.getStringSet("removed", emptySet())!! + pkg).apply()
                             repo.commandsRef.document(id).update(mapOf("state" to "running", "result" to "Uninstalling $label")).await()
-                            enforcer.liftUninstallLocks(pkg); Updater.uninstall(ctx, pkg, label, id, builtIn = scanner.isSystem(pkg))
+                            // "May come back" ends here; once the app is gone, it's noted as one to keep removed.
+                            if (_policy.value?.keepRemoved?.get(pkg) == false) repo.noteKeepRemoved(mapOf(pkg to null))
+                            applyMutex.withLock { // so nothing puts the locks back halfway
+                                if (!scanner.isInstalled(pkg)) finish(repo, id, true, "Uninstalled $label")
+                                else { enforcer.liftUninstallLocks(pkg); Updater.uninstallAndWait(ctx, pkg, label, id, builtIn = scanner.isSystem(pkg)) }
+                            }
                         }
                     }
                 }
                 CommandType.RESTORE_APP -> {
+                    repo.noteKeepRemoved(mapOf(c.arg to false)) // or it would be removed again straight away
                     enforcer.restoreSystemApp(c.arg)
                     if (scanner.isRemovedSystem(c.arg)) finish(repo, id, false, "Android wouldn't restore it")
                     else { finish(repo, id, true, "Restored " + (scanner.info(c.arg, false)?.label ?: c.arg)); onPackagesChanged() }

@@ -11,6 +11,7 @@ import android.telecom.TelecomManager
 import android.util.Base64
 import io.github.mrmcyeet.bouncer.core.AppInfo
 import io.github.mrmcyeet.bouncer.core.AppScreen
+import io.github.mrmcyeet.bouncer.core.KeptRemoved
 import java.io.ByteArrayOutputStream
 
 /** Finds the apps she can open, and which of them must never be paused. */
@@ -123,6 +124,12 @@ class AppScanner(private val ctx: Context) {
         val f = pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_UNINSTALLED_PACKAGES.toLong())).flags
         (f and ApplicationInfo.FLAG_SYSTEM) != 0 && (f and ApplicationInfo.FLAG_INSTALLED) == 0
     } catch (_: PackageManager.NameNotFoundException) { false }
+
+    fun presence(pkg: String): KeptRemoved.Presence = when {
+        isRemovedSystem(pkg) -> KeptRemoved.Presence.REMOVED
+        isInstalled(pkg) && isSystem(pkg) -> KeptRemoved.Presence.INSTALLED
+        else -> KeptRemoved.Presence.OTHER // not a built-in app, unknown here, or hidden by a parent
+    }
 
     fun isSystem(pkg: String): Boolean = try {
         (pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0)).flags and ApplicationInfo.FLAG_SYSTEM) != 0
