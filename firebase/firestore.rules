@@ -32,8 +32,10 @@ service cloud.firestore {
                 && get(/databases/$(database)/documents/pairing/$(request.resource.data.enrollCode)).data.createdBy == request.resource.data.managerUids[0]));
 
       allow update: if signedIn() && request.resource.data.deviceUid == resource.data.deviceUid && (
-        // The phone itself, and existing managers, can change anything else.
-        resource.data.deviceUid == uid()
+        // The phone itself reports its state, but can't change who its parents are.
+        (resource.data.deviceUid == uid()
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['managerUids', 'managerEmails', 'managerGoogleIds']))
+        // Existing managers can change anything else.
         || uid() in resource.data.managerUids
         // A new manager may add only themselves, with a valid invite code for this phone.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['managerUids', 'managerEmails', 'joinCode'])
@@ -45,18 +47,15 @@ service cloud.firestore {
 
       allow delete: if false;
 
-      // The parent PIN guards the controls on the phone itself, so the phone may only choose it during
-      // setup, before any parent's phone is linked. After that only a parent's phone can set or change it.
-      function pinUntouched() {
-        return (resource == null
-                ? !request.resource.data.keys().hasAny(['pinHash', 'pinSalt'])
-                : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pinHash', 'pinSalt']));
-      }
+      // The rules the phone enforces. Only parents write them. The phone creates the starting set once, on
+      // first start, and afterwards may only keep its own note of removed built-in apps up to date. So even
+      // with the phone's own sign-in, nobody can loosen its rules from the phone.
       match /config/policy {
         allow read: if member(deviceId);
-        allow create, update: if isManagerOf(deviceId)
-          || (isPhone(deviceId) && (deviceDoc(deviceId).managerUids.size() == 0 || pinUntouched()));
-        allow delete: if isManagerOf(deviceId);
+        allow write: if isManagerOf(deviceId);
+        allow create: if isPhone(deviceId);
+        allow update: if isPhone(deviceId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['keepRemoved', 'updatedAt', 'updatedBy']);
       }
 
       match /{sub}/{docId} {

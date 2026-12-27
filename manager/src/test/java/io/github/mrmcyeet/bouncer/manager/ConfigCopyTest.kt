@@ -24,7 +24,7 @@ class ConfigCopyTest {
         uninstallBlocked = listOf("a"), noMobileData = listOf("a"), webLog = true, webNoiseHosts = listOf("ads.example"),
         chrome = mapOf("AIModeSettings" to 1L, "URLBlocklist" to listOf("x.com")), blockedScreens = mapOf("a" to listOf("*settings")), keepRemoved = mapOf("bloat" to true),
         chromeAiModeOff = true, chromeGeminiOff = true, chromeBlockedUrls = listOf("y.com"),
-        uninstallDenied = false, pinHash = "h", pinSalt = "s", biometricUnlock = true, updatedAt = Timestamp.now(), updatedBy = "p1",
+        uninstallDenied = false, resetProtection = false, pinHash = "h", pinSalt = "s", biometricUnlock = true, updatedAt = Timestamp.now(), updatedBy = "p1",
     )
     @Suppress("UNCHECKED_CAST")
     private fun raw(p: Policy) = CustomClassMapper.convertToPlainJavaTypes(p) as Map<String, Any?>

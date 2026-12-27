@@ -2,7 +2,7 @@ package io.github.mrmcyeet.bouncer.manager
 
 import io.github.mrmcyeet.bouncer.core.Controls
 import io.github.mrmcyeet.bouncer.core.Hardening
-import io.github.mrmcyeet.bouncer.core.PinLockout
+import io.github.mrmcyeet.bouncer.core.DeviceDoc
 import io.github.mrmcyeet.bouncer.core.Policy
 import io.github.mrmcyeet.bouncer.core.ScreenRules
 import io.github.mrmcyeet.bouncer.core.UrlRules
@@ -35,10 +35,9 @@ class HardeningTest {
         val needs = setOf("com.google.android.youtube", Hardening.CHROME)
         assertEquals(needs, Hardening.appsNeedingWatcher(rules))
         assertTrue(Hardening.guardsOwnSwitch(rules))
-        assertTrue(Hardening.pausedForWatcher(rules, watcherOn = false).isEmpty())
-        val failsafe = rules.copy(controls = mapOf(Controls.GUARD_FAILSAFE to true))
-        assertEquals(needs, Hardening.pausedForWatcher(failsafe, watcherOn = false))
-        assertTrue(Hardening.pausedForWatcher(failsafe, watcherOn = true).isEmpty())
+        assertEquals(needs, Hardening.pausedForWatcher(rules, watcherOn = false))
+        assertTrue(Hardening.pausedForWatcher(rules, watcherOn = true).isEmpty())
+        assertTrue(Hardening.pausedForWatcher(rules.copy(controls = mapOf(Controls.GUARD_FAILSAFE to false)), watcherOn = false).isEmpty())
         assertEquals(setOf(Hardening.CHROME), Hardening.appsNeedingWatcher(Policy(webLog = true)))
         assertFalse(Hardening.guardsOwnSwitch(Policy()))
     }
@@ -48,28 +47,19 @@ class HardeningTest {
         assertTrue(Hardening.protectedFromUserControl(Policy()).isEmpty())
     }
 
-    @Test fun firstPinOnThePhoneOnlyBeforeAParentIsLinked() {
-        assertTrue(Hardening.canSetFirstPinOnPhone(Policy(), managerCount = 0))
-        assertFalse(Hardening.canSetFirstPinOnPhone(Policy(), managerCount = 1))
-        assertFalse(Hardening.canSetFirstPinOnPhone(Policy(pinHash = "h", pinSalt = "s"), managerCount = 0))
+    @Test fun failsafeIsOnUnlessAParentSwitchedItOff() {
+        assertTrue(Hardening.failsafeOn(Policy()))
+        assertFalse(Hardening.failsafeOn(Policy(controls = mapOf(Controls.GUARD_FAILSAFE to false))))
     }
 
-    @Test fun failsafeIsOnForNewPhones() {
-        assertTrue(Controls.defaults()[Controls.GUARD_FAILSAFE] == true)
-    }
-
-    @Test fun pinLockoutSurvivesClockChanges() {
-        assertEquals(0L, PinLockout.waitMs(4))
-        assertEquals(30_000L, PinLockout.waitMs(5))
-        assertEquals(60_000L, PinLockout.waitMs(6))
-        assertEquals(30_000L shl 7, PinLockout.waitMs(50))
-        val t = 1_000_000_000L
-        assertEquals(0L, PinLockout.remainingMs(3, t, t))
-        assertEquals(30_000L, PinLockout.remainingMs(5, t, t))
-        assertEquals(10_000L, PinLockout.remainingMs(5, t, t + 20_000))
-        assertEquals(0L, PinLockout.remainingMs(5, t, t + 30_000))
-        // Clock moved back a day: the full wait applies again rather than none.
-        assertEquals(30_000L, PinLockout.remainingMs(5, t, t - 86_400_000))
+    @Test fun resetProtectionFollowsTheLinkedParents() {
+        val d = DeviceDoc(managerUids = listOf("a", "b", "c"), managerGoogleIds = mapOf("a" to "111", "b" to "222", "gone" to "999", "c" to "not-a-number"))
+        assertEquals(listOf("111", "222"), Hardening.resetAccounts(Policy(), d))
+        // A removed parent's account drops off, and so does everyone when it's switched off.
+        assertEquals(listOf("222"), Hardening.resetAccounts(Policy(), d.copy(managerUids = listOf("b"))))
+        assertTrue(Hardening.resetAccounts(Policy(resetProtection = false), d).isEmpty())
+        // Nobody recorded yet: stays on Android's default rather than locking to an empty list.
+        assertTrue(Hardening.resetAccounts(Policy(), DeviceDoc(managerUids = listOf("a"))).isEmpty())
     }
 
     @Test fun addressRulesIgnoreSpellingTricks() {

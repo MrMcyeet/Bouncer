@@ -275,7 +275,6 @@ class ScreenshotTest {
     @Test fun settings() = deviceTab("6-settings", 2) { rule.onNodeWithText("Connected devices").performClick() }
     @Test fun more() = deviceTab("7-more", 4)
     @Test fun copyRowOnlyInManager() = deviceTab("26-more-copy-setup", 4) { rule.onNodeWithText("Copy setup to another phone").assertExists() }
-    @Test fun noCopyRowOnHerPhone() = deviceTab("more-on-her-phone", 4, local = true) { rule.onNodeWithText("Copy setup to another phone").assertDoesNotExist() }
 
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test fun copySetup() {
@@ -306,7 +305,6 @@ class ScreenshotTest {
         rule.onNodeWithText("Copied to Family tablet").assertExists()
         snap("30-copy-done")
     }
-    @Test fun onPhoneControlPanel() = deviceTab("8-control-panel-on-her-phone", 0, local = true)
 
     @Test fun catalogIsConsistent() {
         check(Controls.all.map { it.key }.toSet().size == Controls.all.size) { "duplicate control keys" }

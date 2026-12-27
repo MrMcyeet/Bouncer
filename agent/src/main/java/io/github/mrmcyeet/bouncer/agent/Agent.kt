@@ -286,7 +286,11 @@ object Agent {
             scope.launch { applyNow(repo) }
         }
         listeners += repo.deviceRef.addSnapshotListener { snap, _ ->
+            val before = _device.value
             runCatching { _device.value = snap?.toObject<DeviceDoc>()?.copy(id = snap.id) }.onFailure { CrashLog.record(it) }
+            // The parents who can unlock the phone after a wipe follow the linked parents.
+            val now = _device.value
+            if (now != null && (before?.managerUids != now.managerUids || before.managerGoogleIds != now.managerGoogleIds)) scope.launch { applyNow(repo) }
         }
         listeners += repo.commandsRef.whereEqualTo("state", "new").addSnapshotListener { snap, e ->
             if (e != null) { Log.w(TAG, "commands listen", e); return@addSnapshotListener }
@@ -305,7 +309,7 @@ object Agent {
     suspend fun applyNow(repo: DeviceRepository) = applyMutex.withLock {
         val p = _policy.value ?: return@withLock
         noteRemovedApps(repo, p)
-        val failures = enforcer.apply(p, watcherSwitchedOn()) + screenFailures(p) + watcherFailure(p) + removeCameBack(p)
+        val failures = enforcer.apply(p, watcherSwitchedOn(), _device.value?.let { Hardening.resetAccounts(p, it) }, parentInstalled()) + screenFailures(p) + watcherFailure(p) + removeCameBack(p)
         requestNewApps(repo, p)
         refreshInventory(repo) // permission states may have changed; uploads only when something did
         runCatching {
@@ -336,7 +340,7 @@ object Agent {
         val requested = prefs.getStringSet("requested", emptySet())!!.toMutableSet()
         var changed = false
         for (pkg in scanner.launchable()) {
-            if (pkg in essential || pkg in p.apps || pkg in requested || p.keepRemoved[pkg] == true) continue
+            if (pkg in essential || pkg in p.apps || pkg in requested || p.keepRemoved[pkg] == true || pkg in parentInstalled()) continue
             val label = scanner.info(pkg, false)?.label ?: pkg
             runCatching { repo.requestApp(pkg, label, "install") }.onSuccess { requested += pkg; changed = true }
         }
@@ -402,10 +406,16 @@ object Agent {
         }
     }
 
+    /**
+     * Apps a parent installed from their phone. The phone can't change its own rules, so it remembers these
+     * itself and lets them open; the parent's phone records them as allowed (see the command's "pkg").
+     */
+    private fun parentInstalled(): Set<String> = prefs.getStringSet("parentInstalled", emptySet())!!.toSet()
+
     /** A brand new app arrived: pause it straight away instead of waiting for the next full apply. */
     fun onPackageAdded(pkg: String) {
         val p = _policy.value ?: return
-        runCatching { enforcer.pauseNewApp(p, pkg) }
+        runCatching { enforcer.pauseNewApp(p, pkg, parentInstalled()) }
     }
 
     /**
@@ -545,8 +555,8 @@ object Agent {
                         if (c.arg.startsWith("file:")) Updater.installFromUpload(ctx, repo, c.arg, id, onPercent)
                         else Updater.installFromUrl(ctx, c.arg, id, onPercent)
                     // A parent chose this app, so it's allowed straight away.
-                    repo.setAppState(pkg, AppState.ALLOWED)
-                    doc.update(mapOf("result" to "Installing $label", "progress" to -1)).await()
+                    prefs.edit().putStringSet("parentInstalled", parentInstalled() + pkg).apply()
+                    doc.update(mapOf("result" to "Installing $label", "progress" to -1, "pkg" to pkg)).await()
                 }
                 CommandType.REMOVE_MANAGEMENT -> {
                     finish(repo, id, true, "Left management")

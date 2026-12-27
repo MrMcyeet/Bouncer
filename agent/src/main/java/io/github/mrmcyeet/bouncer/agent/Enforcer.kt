@@ -45,7 +45,11 @@ class Enforcer(private val ctx: Context) {
     /**
      * Applies every control and app rule. Returns control key -> reason for anything that failed.
      */
-    fun apply(policy: Policy, watcherOn: Boolean = true): Map<String, String> {
+    /**
+     * [resetAccounts] is null while the list of linked parents hasn't loaded, which leaves reset protection as it is.
+     * [parentInstalled] are apps a parent sent to the phone, which may open before the parent's phone has recorded them.
+     */
+    fun apply(policy: Policy, watcherOn: Boolean = true, resetAccounts: List<String>? = null, parentInstalled: Set<String> = emptySet()): Map<String, String> {
         if (!isOwner) return mapOf("owner" to "Bouncer is not the device owner")
         val failures = mutableMapOf<String, String>()
         val supported = supported().toSet()
@@ -57,13 +61,13 @@ class Enforcer(private val ctx: Context) {
             val err = try { applyControl(c, on) } catch (e: Throwable) { e.message ?: e.javaClass.simpleName }
             if (err != null) failures[c.key] = err
         }
-        failures += applyApps(policy, Hardening.pausedForWatcher(policy, watcherOn))
+        failures += applyApps(policy, Hardening.pausedForWatcher(policy, watcherOn), parentInstalled)
         failures += applyPerApp(policy)
         applyDns(policy.dnsHost)?.let { failures[Controls.FAIL_DNS] = it }
         applyVpn(policy.vpnPackage, policy.vpnLockdown)?.let { failures[Controls.FAIL_VPN] = it }
         applyChrome(Hardening.chromeSettings(policy))?.let { failures[Controls.FAIL_CHROME] = it }
         applyUserControl(Hardening.protectedFromUserControl(policy))
-        applyResetAccounts(policy.resetAccounts)?.let { failures[Controls.FAIL_RESET] = it }
+        if (resetAccounts != null) applyResetAccounts(resetAccounts)?.let { failures[Controls.FAIL_RESET] = it }
         return failures
     }
 
@@ -214,7 +218,7 @@ class Enforcer(private val ctx: Context) {
     }
 
     /** Pauses every app she may not use; un-pauses the rest. */
-    private fun applyApps(policy: Policy, guardPaused: Set<String> = emptySet()): Map<String, String> {
+    private fun applyApps(policy: Policy, guardPaused: Set<String> = emptySet(), parentInstalled: Set<String> = emptySet()): Map<String, String> {
         val essential = scanner.essential()
         val failures = mutableMapOf<String, String>()
         // Disabled apps first: hiding one takes it out of the list of apps she could open.
@@ -239,7 +243,7 @@ class Enforcer(private val ctx: Context) {
         val vpn = policy.vpnPackage
         // A removed app that came back stays shut while it waits to be removed again. [guardPaused] apps are
         // allowed, but their rules can't be enforced right now, so they wait too.
-        fun mayOpen(pkg: String) = policy.apps[pkg] == AppState.ALLOWED && policy.keepRemoved[pkg] != true && pkg !in guardPaused
+        fun mayOpen(pkg: String) = (policy.apps[pkg] == AppState.ALLOWED || (pkg !in policy.apps && pkg in parentInstalled)) && policy.keepRemoved[pkg] != true && pkg !in guardPaused
         val blocked = launchable.filter { it !in essential && it != vpn && !mayOpen(it) }
         val allowed = launchable.filter { it in essential || it == vpn || mayOpen(it) }
         try {
@@ -295,8 +299,8 @@ class Enforcer(private val ctx: Context) {
      * Pauses an app the moment it lands on the phone, unless a parent has already allowed it. The full
      * [apply] follows a little later; this closes the gap in which a fresh install could be opened.
      */
-    fun pauseNewApp(policy: Policy, pkg: String) {
-        if (!isOwner || pkg == policy.vpnPackage || policy.apps[pkg] == AppState.ALLOWED) return
+    fun pauseNewApp(policy: Policy, pkg: String, parentInstalled: Set<String> = emptySet()) {
+        if (!isOwner || pkg == policy.vpnPackage || policy.apps[pkg] == AppState.ALLOWED || pkg in parentInstalled) return
         if (pkg in scanner.essential() || pkg !in scanner.launchable()) return
         runCatching { dpm.setPackagesSuspended(admin, arrayOf(pkg), true) }.onFailure { Log.w("Enforcer", "pause new app", it) }
     }

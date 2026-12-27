@@ -20,12 +20,19 @@ await t('phone writes policy', assertSucceeds(setDoc(doc(P, 'devices/phone1/conf
 await t('phone updates status', assertSucceeds(updateDoc(doc(P, 'devices/phone1'), { 'status.lastSeen': serverTimestamp() })));
 await t('A reads device', assertSucceeds(getDoc(doc(A, 'devices/phone1'))));
 await t('A writes policy', assertSucceeds(setDoc(doc(A, 'devices/phone1/config/policy'), { controls: { no_config_bluetooth: false } }, { merge: true })));
-await t('phone cannot choose the parent PIN once a parent is linked', assertFails(setDoc(doc(P, 'devices/phone1/config/policy'), { pinHash: 'x', pinSalt: 'y' }, { merge: true })));
-await t('A sets the parent PIN', assertSucceeds(setDoc(doc(A, 'devices/phone1/config/policy'), { pinHash: 'h', pinSalt: 's' }, { merge: true })));
-await t('phone still changes other policy', assertSucceeds(setDoc(doc(P, 'devices/phone1/config/policy'), { apps: { 'com.y': 'allowed' } }, { merge: true })));
-await t('phone cannot clear the parent PIN', assertFails(updateDoc(doc(P, 'devices/phone1/config/policy'), { pinHash: '' })));
-await t('phone cannot replace the policy without the PIN', assertFails(setDoc(doc(P, 'devices/phone1/config/policy'), { controls: {} })));
+await t('phone cannot loosen its own rules', assertFails(setDoc(doc(P, 'devices/phone1/config/policy'), { controls: { no_config_wifi: false } }, { merge: true })));
+await t('phone cannot allow itself an app', assertFails(setDoc(doc(P, 'devices/phone1/config/policy'), { apps: { 'com.y': 'allowed' } }, { merge: true })));
+await t('phone cannot replace the policy', assertFails(setDoc(doc(P, 'devices/phone1/config/policy'), { controls: {} })));
 await t('phone cannot delete the policy', assertFails(deleteDoc(doc(P, 'devices/phone1/config/policy'))));
+await t('phone keeps its note of removed apps', assertSucceeds(setDoc(doc(P, 'devices/phone1/config/policy'), { keepRemoved: { 'com.z': true }, updatedAt: serverTimestamp(), updatedBy: 'phone1' }, { merge: true })));
+await t('phone cannot add a parent', assertFails(updateDoc(doc(P, 'devices/phone1'), { managerUids: arrayUnion('stranger') })));
+await t('phone cannot drop its parents', assertFails(updateDoc(doc(P, 'devices/phone1'), { managerUids: [] })));
+await t('phone cannot set a reset-protection account', assertFails(updateDoc(doc(P, 'devices/phone1'), { 'managerGoogleIds.parentA': '123' })));
+await t('A records their Google account', assertSucceeds(updateDoc(doc(A, 'devices/phone1'), { 'managerGoogleIds.parentA': '111' })));
+await t('phone reports an installed app on its command', (async () => {
+  const c = await assertSucceeds(addDoc(collection(A, 'devices/phone1/commands'), { type: 'install_apk', state: 'new' }));
+  await assertSucceeds(updateDoc(doc(P, 'devices/phone1/commands', c.id), { state: 'done', pkg: 'com.y' }));
+})());
 await t('A sends command', assertSucceeds(addDoc(collection(A, 'devices/phone1/commands'), { type: 'lock', state: 'new' })));
 await t('A lists own devices', assertSucceeds(getDocs(query(collection(A, 'devices'), where('managerUids', 'array-contains', 'parentA')))));
 await t('C cannot read device', assertFails(getDoc(doc(C, 'devices/phone1'))));

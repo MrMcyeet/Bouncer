@@ -111,8 +111,9 @@ private fun CategoryCard(ui: DeviceUi, cat: Category, controls: List<Control>) {
 @Composable
 private fun ControlRow(ui: DeviceUi, c: Control) {
     // These two lock themselves while a forced DNS or VPN is set.
-    val forced = (c.key == Controls.LOCK_PRIVATE_DNS && ui.policy.dnsHost.isNotBlank()) || (c.key == Controls.LOCK_VPN && ui.policy.vpnPackage.isNotBlank())
-    val restricted = forced || ui.policy.controls[c.key] == true
+    val forced = c.key in io.github.mrmcyeet.bouncer.core.Hardening.forcedControls(ui.policy)
+    // The fail-safe is on unless a parent switched it off.
+    val restricted = forced || ui.policy.controls[c.key] == true || (c.key == Controls.GUARD_FAILSAFE && io.github.mrmcyeet.bouncer.core.Hardening.failsafeOn(ui.policy))
     val failure = ui.device.status.failures[c.key]
     ListItem(
         headlineContent = { Text(c.title) },
