@@ -229,6 +229,16 @@ class DeviceRepository(
         org.json.JSONObject().put("ssid", ssid).put("password", password).put("hidden", hidden).toString(),
     )
 
+    /** The other phones the parent [uid] manages, for copying this phone's setup to. */
+    fun otherPhones(uid: String): Flow<List<DeviceDoc>> = devicesFor(db, uid).map { l -> l.filter { it.id != deviceId } }.quiet()
+
+    fun otherPhone(id: String) = DeviceRepository(id, actor, db)
+
+    suspend fun previewCopyTo(other: DeviceRepository): CopyPlan = ConfigCopy.preview(this, other)
+
+    /** Copies everything configured on this phone, except its name, to [other]. See [ConfigCopy]. */
+    suspend fun copySetupTo(other: DeviceRepository, addParents: Map<String, String>) = ConfigCopy.copy(db, this, other, addParents, actor())
+
     /** Asks for an app from the phone (her side). */
     suspend fun requestApp(pkg: String, label: String, source: String, note: String = "") {
         requestsRef.document(pkg).set(mapOf(
