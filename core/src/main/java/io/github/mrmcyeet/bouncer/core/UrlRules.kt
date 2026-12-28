@@ -28,7 +28,7 @@ object UrlRules {
     }
 
     /** Undoes %xx escapes. Text that isn't validly escaped is left as it is. */
-    private fun decode(s: String): String {
+    internal fun decode(s: String): String {
         if ('%' !in s) return s
         val out = java.io.ByteArrayOutputStream()
         var i = 0
