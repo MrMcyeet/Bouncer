@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mrmcyeet.bouncer.core.BrowsePage
+import io.github.mrmcyeet.bouncer.core.GoogleSearch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -136,6 +140,22 @@ internal fun visitStarts(times: List<Long>): List<Long> {
 }
 
 private val BrowsePage.millis get() = at?.toDate()?.time
+
+/**
+ * The Google searches among [pages] with when each was made, newest first. Google often changes the rest of
+ * the address while the results stay open, so the same search repeated within 10 minutes is listed once.
+ */
+fun googleSearches(pages: List<BrowsePage>): List<Pair<GoogleSearch, Long>> {
+    val out = mutableListOf<Pair<GoogleSearch, Long>>()
+    var lastAt = 0L // the latest record of the search at the end of the list
+    pages.filter { it.millis != null }.sortedBy { it.millis }.forEach { p ->
+        val search = GoogleSearch.of(p.url) ?: return@forEach
+        val at = p.millis!!
+        if (out.lastOrNull()?.first != search || at - lastAt > 10 * 60 * 1000) out += search to at
+        lastAt = at
+    }
+    return out.reversed()
+}
 
 /** The Web tab: Chrome's settings, with the browsing log one tap away. */
 @Composable
@@ -341,7 +361,7 @@ fun WebContent(
         val noised = site in noiseHosts
         val tracker = ps.isNotEmpty() && ps.all { isTracker(it.host) }
         ModalBottomSheet(onDismissRequest = { sheetSite = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     SiteBadge(NAMES[site] ?: site, tracker, 48)
                     Column {
@@ -357,9 +377,13 @@ fun WebContent(
                     Stat("${ps.size}", "records", Modifier.weight(1f))
                     Stat(firstSeen[site]?.let { shortDay(it, today, zone) } ?: "–", "first seen", Modifier.weight(1f))
                 }
+                val searches = googleSearches(ps)
+                if (searches.isNotEmpty()) SearchList(searches.take(10)) { shortWhen(it, today, zone) }
                 if (times.isNotEmpty()) {
                     DetailList("Recent visits", visitStarts(times).take(5).map { shortWhen(it, today, zone) })
-                    DetailList("Recent pages", ps.sortedByDescending { it.millis }.take(5).map { it.title.ifBlank { it.url } })
+                    // Searches have their own list above.
+                    val others = ps.filter { GoogleSearch.of(it.url) == null }
+                    if (others.isNotEmpty()) DetailList("Recent pages", others.sortedByDescending { it.millis }.take(5).map { it.title.ifBlank { it.url } })
                     DetailList("Addresses", ps.map { it.host }.distinct().take(8))
                 }
                 FilledTonalButton(onClick = { onNoise(site, !noised); sheetSite = null }, modifier = Modifier.fillMaxWidth()) {
@@ -439,6 +463,7 @@ private fun SiteListRow(s: SiteRow, isNew: Boolean, now: Long, zone: ZoneId, onC
 @Composable
 private fun LogRow(p: BrowsePage, time: String, onClick: () -> Unit) {
     val tracker = isTracker(p.host)
+    val search = remember(p.url) { GoogleSearch.of(p.url) }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -446,12 +471,20 @@ private fun LogRow(p: BrowsePage, time: String, onClick: () -> Unit) {
     ) {
         Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                p.title.ifBlank { p.host }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
-                color = if (tracker) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
-            Text(p.url.ifBlank { p.host }.removePrefix("https://").removePrefix("http://"), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (search != null) {
+                Text(search.words, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Rounded.Search, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(search.kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            } else {
+                Text(
+                    p.title.ifBlank { p.host }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
+                    color = if (tracker) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(p.url.ifBlank { p.host }.removePrefix("https://").removePrefix("http://"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         if (tracker) Tag("Ads/tracker", tracker = true)
     }
@@ -481,6 +514,19 @@ private fun DetailList(title: String, lines: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+@Composable
+private fun SearchList(searches: List<Pair<GoogleSearch, Long>>, whenText: (Long) -> String) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Recent searches", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        searches.forEach { (search, at) ->
+            Column {
+                Text(search.words, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text("${search.kind} · ${whenText(at)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

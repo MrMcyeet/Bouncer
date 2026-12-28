@@ -173,6 +173,9 @@ class ScreenshotTest {
             list += page("discord.com", "/channels/@me", "Discord", d, 18, 12)
             if (d % 2 == 1L) list += page("www.roblox.com", "/games", "Games - Roblox", d, 20, 1)
         }
+        list += page("www.google.com", "/search?q=how+do+octopuses+change+color%3F&sca_esv=5a1f&source=hp&ei=x9", "", 0, 16, 42)
+        list += page("www.google.com", "/search?q=how+do+octopuses+change+color%3F&sca_esv=5a1f&source=hp&ei=x9&sei=k2", "", 0, 16, 43)
+        list += page("www.google.com", "/search?q=cute+axolotl+drawing&udm=2&sa=X", "", 0, 16, 50)
         list += page("www.minecraft.net", "/en-us", "Minecraft", 0, 14, 2)
         list += page("www.fandom.com", "/", "Fandom", 1, 21, 15)
         list += page("www.coolmathgames.com", "/0-run", "Run - Cool Math Games", 3, 17, 48)
@@ -199,6 +202,18 @@ class ScreenshotTest {
     @Test fun webSites() = webShot("17-web-sites")
     @Test fun webNew() = webShot("18-web-new", view = 1)
     @Test fun webFullLog() = webShot("19-web-full-log", view = 2)
+    @Test fun webFullLogShowsSearchWords() {
+        webShot("34-web-google-searches", view = 2)
+        // The full log keeps every record, so the repeated search has two rows.
+        rule.onAllNodesWithText("how do octopuses change color?").assertCountEquals(2)
+        rule.onNodeWithText("Google image search").assertExists()
+    }
+    @Test fun webGoogleSheet() {
+        webShot("35-web-google-details", site = "google.com", screen = true)
+        rule.onNodeWithText("Recent searches").assertExists()
+        // Two records of the same search, back to back, are one line.
+        rule.onAllNodesWithText("how do octopuses change color?").assertCountEquals(1)
+    }
     @Test fun webSiteSheet() = webShot("20-web-site-details", site = "youtube.com", screen = true)
 
     @Test fun webChrome() = deviceTab("21-web-chrome-settings", 3)
